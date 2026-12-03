@@ -13,12 +13,7 @@
 		DialogHeader,
 		DialogTitle
 	} from '$lib/components/ui/dialog';
-	import {
-		PALETTE_FORMATS,
-		paletteFileName,
-		paletteFormatBlocker,
-		type PaletteFormat
-	} from '$lib/palette/formats';
+	import { paletteFileName, type PaletteFormat } from '$lib/palette/formats';
 	import { paletteColorEnabled, paletteMatteKey } from '$lib/palette/wplace';
 	import { downloadBlob } from '$lib/processing/png';
 	import { pixelCounts } from '$lib/processing/pixel-counts';
@@ -46,7 +41,6 @@
 	import type { Palette, PaletteColor } from '$lib/processing/types';
 	import { ALPHA_MODES } from './output-options';
 	import CopyIcon from 'phosphor-svelte/lib/Copy';
-	import DownloadIcon from 'phosphor-svelte/lib/DownloadSimple';
 	import PencilIcon from 'phosphor-svelte/lib/PencilSimple';
 	import PlusIcon from 'phosphor-svelte/lib/Plus';
 	import TrashIcon from 'phosphor-svelte/lib/Trash';
@@ -75,7 +69,6 @@
 	let deleteDialogOpen = $state(false);
 	let deleteColorKey = $state<string>();
 	let importConfirmOpen = $state(false);
-	let exportDialogOpen = $state(false);
 	let pendingImportData = $state<unknown>();
 	let pendingImportSummary = $state<
 		{ name: string; existingCount: number; importedCount: number }[]
@@ -465,7 +458,6 @@
 
 	function exportPalette(format: PaletteFormat) {
 		downloadBlob(format.encode(currentPalette), paletteFileName(format, currentPalette));
-		exportDialogOpen = false;
 	}
 
 	async function importPalette(event: Event) {
@@ -657,36 +649,6 @@
 	</DialogContent>
 </Dialog>
 
-<Dialog bind:open={exportDialogOpen}>
-	<DialogContent class="max-h-[min(40rem,90dvh)] grid-rows-[auto_minmax(0,1fr)]">
-		<DialogHeader>
-			<DialogTitle>Export {currentPalette.name}</DialogTitle>
-			<DialogDescription>Choose the app you'll open it in.</DialogDescription>
-		</DialogHeader>
-		<ul class="-mx-2 grid min-h-0 overflow-y-auto">
-			{#each PALETTE_FORMATS as format (format.id)}
-				{@const blocker = paletteFormatBlocker(format, currentPalette)}
-				<li>
-					<button
-						type="button"
-						class="flex w-full items-center gap-3 px-2 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
-						disabled={blocker !== undefined}
-						onclick={() => exportPalette(format)}
-					>
-						<span class="grid min-w-0 flex-1 gap-0.5">
-							<span class="text-sm font-medium">{format.apps}</span>
-							<span class="text-xs text-muted-foreground">
-								{blocker ?? `${format.label} · .${format.extension}`}
-							</span>
-						</span>
-						<DownloadIcon weight="bold" class="size-4 shrink-0 text-muted-foreground" />
-					</button>
-				</li>
-			{/each}
-		</ul>
-	</DialogContent>
-</Dialog>
-
 <section class={fillHeight ? 'flex h-full flex-col' : 'flex flex-col'} aria-label="Palette editor">
 	<ScrollArea class="min-h-0 flex-1">
 		<div class="flex min-h-full flex-col gap-2">
@@ -699,7 +661,7 @@
 				onDuplicatePalette={duplicatePalette}
 				onDeletePalette={deletePalette}
 				onImportPalette={() => importInput?.click()}
-				onExportPalette={() => (exportDialogOpen = true)}
+				onExportPalette={exportPalette}
 			/>
 
 			{#if paletteMessage}
