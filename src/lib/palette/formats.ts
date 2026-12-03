@@ -11,6 +11,8 @@ export type PaletteFormat = {
 	extension: string;
 	/** Largest palette the target app keeps; larger palettes cannot use the format. */
 	maxColors?: number;
+	/** The file cannot represent a palette without colours, such as a zero-width image. */
+	needsColors?: boolean;
 	encode: (palette: Palette) => Blob;
 };
 
@@ -235,14 +237,14 @@ export const PALETTE_FORMATS: readonly PaletteFormat[] = [
 	{ apps: 'Paint.NET', extension: 'txt', maxColors: PAINT_DOT_NET_SLOTS, encode: paintDotNet },
 	{ apps: 'Paint Shop Pro, Pro Motion, GraphicsGale', extension: 'pal', encode: jasc },
 	{ apps: 'Lospec', extension: 'hex', encode: hexList },
-	{ apps: 'Any image editor', extension: 'png', encode: pngStrip },
+	{ apps: 'Any image editor', extension: 'png', needsColors: true, encode: pngStrip },
 	{ apps: 'Ditherette', extension: 'palette.json', encode: ditherette }
 ];
 
 /** Why a palette cannot use a format, or undefined when it can. */
 export function paletteFormatBlocker(format: PaletteFormat, palette: Palette) {
 	const count = swatches(palette).length;
-	if (!count) return 'No colours';
+	if (format.needsColors && !count) return 'No colours';
 	if (format.maxColors && count > format.maxColors) return `Up to ${format.maxColors} colours`;
 	return undefined;
 }

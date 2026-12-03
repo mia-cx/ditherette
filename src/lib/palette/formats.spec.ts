@@ -110,7 +110,13 @@ describe('palette formats', () => {
 	it.each([
 		['the 63-colour Wplace palette fits Paint.NET', WPLACE, 'txt', undefined],
 		['97 colours overflow Paint.NET', paletteOf(97), 'txt', 'Up to 96 colours'],
-		['a new palette with only transparency has nothing to write', paletteOf(0), 'png', 'No colours']
+		['a new palette with only transparency has no PNG pixels', paletteOf(0), 'png', 'No colours'],
+		[
+			'a new palette with only transparency still saves as JSON',
+			paletteOf(0),
+			'palette.json',
+			undefined
+		]
 	])('%s', (_case, subject, extension, blocker) => {
 		expect(paletteFormatBlocker(format(extension), subject)).toBe(blocker);
 	});

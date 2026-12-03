@@ -177,6 +177,20 @@ describe('custom palette state persistence', () => {
 		expect(preview.overwrites).toEqual([]);
 	});
 
+	it('names the built-in copy around explicit names in the same import', () => {
+		customPalettes.set([{ ...customPalette, name: 'Wplace (Default) Copy' }]);
+
+		const preview = previewCustomPaletteImport([
+			importRecord('Wplace (Default)'),
+			importRecord('Wplace (Default) Copy 2')
+		]);
+
+		expect(preview.palettes.map((palette) => palette.name)).toEqual([
+			'Wplace (Default) Copy 3',
+			'Wplace (Default) Copy 2'
+		]);
+	});
+
 	it('rejects duplicate imported palette names after normalization', () => {
 		expect(() =>
 			previewCustomPaletteImport([importRecord('Custom'), importRecord(' Custom ')])

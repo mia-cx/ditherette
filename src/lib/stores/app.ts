@@ -329,8 +329,9 @@ function cleanColorName(name: string, fallback: string) {
 	return name.trim().slice(0, MAX_COLOR_NAME_LENGTH) || fallback;
 }
 
-function uniquePaletteName(baseName: string) {
-	const names = new Set(palettes.get().map((palette) => palette.name));
+/** A free palette name from `baseName`, avoiding saved palettes and any `reserved` names. */
+function uniquePaletteName(baseName: string, reserved: ReadonlySet<string> = new Set()) {
+	const names = new Set([...palettes.get().map((palette) => palette.name), ...reserved]);
 	const name = cleanPaletteName(baseName);
 	if (!names.has(name)) return name;
 	let suffix = 2;
@@ -524,13 +525,20 @@ export function deleteActiveCustomPalette() {
 
 export function previewCustomPaletteImport(value: unknown) {
 	const records = Array.isArray(value) ? value : [value];
-	const palettes = records.map((record) => parseImportedPalette(record));
+	const parsed = records.map((record) => parseImportedPalette(record));
 	const importedNames = new Set<string>();
-	for (const palette of palettes) {
+	for (const palette of parsed) {
 		if (importedNames.has(palette.name))
 			throw new Error(`Palette import contains duplicate palette name: ${palette.name}.`);
 		importedNames.add(palette.name);
 	}
+	// The built-in palette stays immutable; importing it adds an editable copy, as Duplicate does,
+	// named around both saved palettes and the rest of this batch.
+	const palettes = parsed.map((palette) =>
+		palette.name === WPLACE_PALETTE_NAME
+			? { ...palette, name: uniquePaletteName(`${palette.name} Copy`, importedNames) }
+			: palette
+	);
 	const currentNames = new Set(customPalettes.get().map((palette) => palette.name));
 	return {
 		palettes,
@@ -601,10 +609,7 @@ function parseImportedPalette(value: unknown): Palette {
 	const record = value as { name?: unknown; colors?: unknown };
 	if (typeof record.name !== 'string' || !record.name.trim())
 		throw new Error('Imported palette needs a name.');
-	const cleanName = cleanPaletteName(record.name);
-	// The built-in palette stays immutable; importing it yields an editable copy, as Duplicate does.
-	const name =
-		cleanName === WPLACE_PALETTE_NAME ? uniquePaletteName(`${cleanName} Copy`) : cleanName;
+	const name = cleanPaletteName(record.name);
 	if (!Array.isArray(record.colors)) throw new Error('Imported palette needs a colors array.');
 	const importedColors = record.colors.map((color, index) => parseImportedColor(color, index));
 	const colors = withTransparentSwatch({
