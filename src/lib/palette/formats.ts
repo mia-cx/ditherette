@@ -1,4 +1,4 @@
-import { crc32, encodeIndexedPng } from '$lib/processing/png';
+import { encodeIndexedPng } from '$lib/processing/png';
 import type { EnabledPaletteColor, Palette, Rgb } from '$lib/processing/types';
 
 type Swatch = { name: string; rgb: Rgb };
@@ -29,7 +29,7 @@ function text(lines: string[], newline = '\n') {
 	return new Blob([lines.join(newline) + newline], { type: 'text/plain' });
 }
 
-/** Grows a byte buffer; big-endian unless a call asks for little-endian. */
+/** Grows a big-endian byte buffer, the byte order of every Adobe palette format. */
 class ByteWriter {
 	private bytes: number[] = [];
 
@@ -38,14 +38,17 @@ class ByteWriter {
 		return this;
 	}
 
-	u16(value: number, littleEndian = false) {
-		const pair = [(value >>> 8) & 0xff, value & 0xff];
-		return this.u8(...(littleEndian ? pair.reverse() : pair));
+	u16(value: number) {
+		return this.u8((value >>> 8) & 0xff, value & 0xff);
 	}
 
-	u32(value: number, littleEndian = false) {
-		const quad = [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-		return this.u8(...(littleEndian ? quad.reverse() : quad));
+	u32(value: number) {
+		return this.u8(
+			(value >>> 24) & 0xff,
+			(value >>> 16) & 0xff,
+			(value >>> 8) & 0xff,
+			value & 0xff
+		);
 	}
 
 	f32(value: number) {
@@ -210,102 +213,37 @@ function pngStrip(palette: Palette) {
 	});
 }
 
-function hsb({ r, g, b }: Rgb) {
-	const [red, green, blue] = [r / 255, g / 255, b / 255];
-	const max = Math.max(red, green, blue);
-	const delta = max - Math.min(red, green, blue);
-	let hue = 0;
-	if (delta) {
-		if (max === red) hue = ((green - blue) / delta + 6) % 6;
-		else if (max === green) hue = (blue - red) / delta + 2;
-		else hue = (red - green) / delta + 4;
-	}
-	return { hue: hue / 6, saturation: max ? delta / max : 0, brightness: max };
-}
-
-const ZIP_VERSION = 20;
-const ZIP_DOS_DATE_1980 = 0x21;
-
-/** A single-file ZIP with the entry stored uncompressed. */
-function storedZip(fileName: string, data: Uint8Array) {
-	const name = new TextEncoder().encode(fileName);
-	const crc = crc32(data);
-	const LE = true;
-	const entryHeader = (writer: ByteWriter) =>
-		writer
-			.u16(0, LE) // flags
-			.u16(0, LE) // stored
-			.u16(0, LE) // time
-			.u16(ZIP_DOS_DATE_1980, LE)
-			.u32(crc, LE)
-			.u32(data.length, LE)
-			.u32(data.length, LE)
-			.u16(name.length, LE)
-			.u16(0, LE); // extra length
-
-	const local = entryHeader(new ByteWriter().u32(0x04034b50, LE).u16(ZIP_VERSION, LE))
-		.bytesOf(name)
-		.bytesOf(data);
-	const central = entryHeader(
-		new ByteWriter().u32(0x02014b50, LE).u16(ZIP_VERSION, LE).u16(ZIP_VERSION, LE)
-	)
-		.u16(0, LE) // comment length
-		.u16(0, LE) // disk
-		.u16(0, LE) // internal attributes
-		.u32(0, LE) // external attributes
-		.u32(0, LE) // local header offset
-		.bytesOf(name);
-	const end = new ByteWriter()
-		.u32(0x06054b50, LE)
-		.u16(0, LE)
-		.u16(0, LE)
-		.u16(1, LE)
-		.u16(1, LE)
-		.u32(central.length, LE)
-		.u32(local.length, LE)
-		.u16(0, LE);
-	return new Blob([local.toUint8Array(), central.toUint8Array(), end.toUint8Array()], {
-		type: 'application/zip'
-	});
-}
-
-/** Procreate swatches: a ZIP holding Swatches.json with HSB channels from 0 to 1. */
-function procreate(palette: Palette) {
-	const json = JSON.stringify({
-		name: palette.name,
-		swatches: swatches(palette).map(({ rgb }) => ({ ...hsb(rgb), alpha: 1, colorSpace: 0 }))
-	});
-	return storedZip('Swatches.json', new TextEncoder().encode(json));
-}
-
 function ditherette(palette: Palette) {
 	return new Blob([JSON.stringify(palette, null, 2)], { type: 'application/json' });
 }
 
-const PROCREATE_SLOTS = 30;
 const PAINT_DOT_NET_SLOTS = 96;
 
 export const PALETTE_FORMATS: readonly PaletteFormat[] = [
-	{ apps: 'Aseprite, LibreSprite, GIMP, Krita, Inkscape', extension: 'gpl', encode: gimp },
 	{
-		apps: 'Photoshop, Illustrator, InDesign, Affinity',
+		apps: 'Aseprite, LibreSprite, GIMP, Krita, Inkscape, Pixelorama',
+		extension: 'gpl',
+		encode: gimp
+	},
+	{
+		apps: 'Photoshop, Illustrator, InDesign, Affinity, Procreate',
 		extension: 'ase',
 		encode: adobeSwatchExchange
 	},
 	{ apps: 'Photoshop', extension: 'aco', encode: photoshopSwatches },
 	{ apps: 'Photoshop (indexed colour)', extension: 'act', encode: photoshopColorTable },
 	{ apps: 'Paint.NET', extension: 'txt', maxColors: PAINT_DOT_NET_SLOTS, encode: paintDotNet },
-	{ apps: 'Procreate', extension: 'swatches', maxColors: PROCREATE_SLOTS, encode: procreate },
 	{ apps: 'Paint Shop Pro, Pro Motion, GraphicsGale', extension: 'pal', encode: jasc },
-	{ apps: 'Lospec, Pixelorama', extension: 'hex', encode: hexList },
+	{ apps: 'Lospec', extension: 'hex', encode: hexList },
 	{ apps: 'Any image editor', extension: 'png', encode: pngStrip },
 	{ apps: 'Ditherette', extension: 'palette.json', encode: ditherette }
 ];
 
 /** Why a palette cannot use a format, or undefined when it can. */
 export function paletteFormatBlocker(format: PaletteFormat, palette: Palette) {
-	if (format.maxColors && swatches(palette).length > format.maxColors)
-		return `Up to ${format.maxColors} colours`;
+	const count = swatches(palette).length;
+	if (!count) return 'No colours';
+	if (format.maxColors && count > format.maxColors) return `Up to ${format.maxColors} colours`;
 	return undefined;
 }
 

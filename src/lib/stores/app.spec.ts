@@ -168,6 +168,15 @@ describe('custom palette state persistence', () => {
 		expect(palettes.map((palette) => palette.name)).toEqual(['Wplace (Default) Copy']);
 	});
 
+	it('imports the built-in palette beside an existing copy instead of replacing it', () => {
+		customPalettes.set([{ ...customPalette, name: 'Wplace (Default) Copy' }]);
+
+		const preview = previewCustomPaletteImport(importRecord('Wplace (Default)'));
+
+		expect(preview.palettes.map((palette) => palette.name)).toEqual(['Wplace (Default) Copy 2']);
+		expect(preview.overwrites).toEqual([]);
+	});
+
 	it('rejects duplicate imported palette names after normalization', () => {
 		expect(() =>
 			previewCustomPaletteImport([importRecord('Custom'), importRecord(' Custom ')])

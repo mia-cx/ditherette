@@ -26,6 +26,22 @@ async function text(extension: string) {
 	return format(extension).encode(palette).text();
 }
 
+function paletteOf(count: number): Palette {
+	return {
+		name: 'Sized',
+		source: 'custom',
+		colors: [
+			...Array.from({ length: count }, (_, r) => ({
+				name: `R${r}`,
+				key: `#${r.toString(16).padStart(2, '0')}0000`,
+				rgb: { r, g: 0, b: 0 },
+				kind: 'custom' as const
+			})),
+			{ name: 'Transparent', key: 'transparent', kind: 'transparent' }
+		]
+	};
+}
+
 function hexBytes(value: string) {
 	return Uint8Array.from(value.match(/[0-9a-f]{2}/g)!, (pair) => parseInt(pair, 16));
 }
@@ -77,16 +93,6 @@ describe('palette formats', () => {
 		expect([...decoded!.data]).toEqual([255, 0, 0, 255]);
 	});
 
-	it('writes Procreate swatches as a ZIP holding Swatches.json in HSB', async () => {
-		const zip = await bytes('swatches');
-		const archive = new TextDecoder().decode(zip);
-
-		expect([...zip.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
-		expect(archive).toContain(
-			'Swatches.json{"name":"P","swatches":[{"hue":0,"saturation":1,"brightness":1,"alpha":1,"colorSpace":0}]}'
-		);
-	});
-
 	it('round-trips the Ditherette format through palette import', async () => {
 		const imported = previewCustomPaletteImport(JSON.parse(await text('palette.json')));
 
@@ -102,10 +108,11 @@ describe('palette formats', () => {
 	});
 
 	it.each([
-		['swatches', 'Up to 30 colours'],
-		['txt', undefined]
-	])('limits .%s for the 63-colour built-in Wplace palette', (extension, blocker) => {
-		expect(paletteFormatBlocker(format(extension), WPLACE)).toBe(blocker);
+		['the 63-colour Wplace palette fits Paint.NET', WPLACE, 'txt', undefined],
+		['97 colours overflow Paint.NET', paletteOf(97), 'txt', 'Up to 96 colours'],
+		['a new palette with only transparency has nothing to write', paletteOf(0), 'png', 'No colours']
+	])('%s', (_case, subject, extension, blocker) => {
+		expect(paletteFormatBlocker(format(extension), subject)).toBe(blocker);
 	});
 
 	it('names files after the palette without path separators', () => {

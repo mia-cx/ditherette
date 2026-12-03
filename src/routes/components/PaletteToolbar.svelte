@@ -180,7 +180,7 @@
 			{#each PALETTE_FORMATS as format (format.extension)}
 				{@const blocker = paletteFormatBlocker(format, currentPalette)}
 				<DropdownMenuItem disabled={blocker !== undefined} onSelect={() => onExportPalette(format)}>
-					<span class="min-w-0 flex-1 truncate">{format.apps}</span>
+					<span class="min-w-0 flex-1">{format.apps}</span>
 					<span class="shrink-0 text-muted-foreground">{blocker ?? `.${format.extension}`}</span>
 				</DropdownMenuItem>
 			{/each}

@@ -15,8 +15,7 @@ function makeCrcTable() {
 	return table;
 }
 
-/** CRC-32 (ISO 3309), shared by PNG chunks and ZIP entries. */
-export function crc32(bytes: Uint8Array) {
+function crc32(bytes: Uint8Array) {
 	const table = (crcTable ??= makeCrcTable());
 	let crc = 0xffffffff;
 	for (const byte of bytes) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
