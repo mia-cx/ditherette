@@ -15,7 +15,8 @@ function makeCrcTable() {
 	return table;
 }
 
-function crc32(bytes: Uint8Array) {
+/** CRC-32 (ISO 3309), shared by PNG chunks and ZIP entries. */
+export function crc32(bytes: Uint8Array) {
 	const table = (crcTable ??= makeCrcTable());
 	let crc = 0xffffffff;
 	for (const byte of bytes) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
@@ -302,8 +303,8 @@ export async function decodePng(
 	return { data, width, height };
 }
 
-/** Publish a finished PNG; callers must check export identity before invoking this. */
-export function downloadPngBlob(blob: Blob, filename = 'ditherette.png') {
+/** Save a finished file; image exports must check export identity before invoking this. */
+export function downloadBlob(blob: Blob, filename = 'ditherette.png') {
 	const url = URL.createObjectURL(blob);
 	const link = document.createElement('a');
 	link.href = url;

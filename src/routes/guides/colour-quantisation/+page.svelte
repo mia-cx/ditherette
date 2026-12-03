@@ -39,7 +39,8 @@
 	<p>
 		Open the palette menu and duplicate a palette, then add colours with New, edit them or delete
 		them. Import and Export move custom palettes as JSON files, so you can keep one in a file or
-		share it. Custom palettes are saved in your browser.
+		share it. Export also saves any palette for Aseprite, Photoshop, Procreate, Paint.NET and other
+		apps. Custom palettes are saved in your browser.
 	</p>
 
 	<h2>Choose how colour difference is measured</h2>
