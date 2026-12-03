@@ -61,7 +61,7 @@
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.2.2",
-		"@tanstack/table-core": "^8.21.3",
+		"@tanstack/table-core": "^9.3.1",
 		"@types/node": "^24",
 		"@vitejs/plugin-basic-ssl": "^2.3.0",
 		"@vitest/browser-playwright": "^4.1.11",
