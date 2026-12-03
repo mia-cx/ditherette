@@ -14,16 +14,16 @@ const palette: Palette = {
 	]
 };
 
-function format(id: string) {
-	return PALETTE_FORMATS.find((candidate) => candidate.id === id)!;
+function format(extension: string) {
+	return PALETTE_FORMATS.find((candidate) => candidate.extension === extension)!;
 }
 
-async function bytes(id: string) {
-	return new Uint8Array(await format(id).encode(palette).arrayBuffer());
+async function bytes(extension: string) {
+	return new Uint8Array(await format(extension).encode(palette).arrayBuffer());
 }
 
-async function text(id: string) {
-	return format(id).encode(palette).text();
+async function text(extension: string) {
+	return format(extension).encode(palette).text();
 }
 
 function hexBytes(value: string) {
@@ -33,13 +33,13 @@ function hexBytes(value: string) {
 describe('palette formats', () => {
 	it.each([
 		['gpl', 'GIMP Palette\nName: P\nColumns: 0\n#\n255   0   0\tRed\n'],
-		['paint-net', '; P\n; Paint.NET palette exported by Ditherette\nFFFF0000\n'],
-		['jasc', 'JASC-PAL\r\n0100\r\n1\r\n255 0 0\r\n'],
+		['txt', '; P\n; Paint.NET palette exported by Ditherette\nFFFF0000\n'],
+		['pal', 'JASC-PAL\r\n0100\r\n1\r\n255 0 0\r\n'],
 		['hex', 'ff0000\n']
 	])(
 		'writes %s text that the target app parses, without the transparent swatch',
-		async (id, expected) => {
-			expect(await text(id)).toBe(expected);
+		async (extension, expected) => {
+			expect(await text(extension)).toBe(expected);
 		}
 	);
 
@@ -58,8 +58,8 @@ describe('palette formats', () => {
 			'0001 0001 0000 ffff 0000 0000 0000' +
 				'0002 0001 0000 ffff 0000 0000 0000 00000004 0052 0065 0064 0000'
 		]
-	])('writes Adobe %s swatches byte for byte', async (id, expected) => {
-		expect(await bytes(id)).toEqual(hexBytes(expected.replaceAll(' ', '')));
+	])('writes Adobe %s swatches byte for byte', async (extension, expected) => {
+		expect(await bytes(extension)).toEqual(hexBytes(expected.replaceAll(' ', '')));
 	});
 
 	it('writes a 256-slot Photoshop colour table with the used count and no transparency', async () => {
@@ -78,7 +78,7 @@ describe('palette formats', () => {
 	});
 
 	it('writes Procreate swatches as a ZIP holding Swatches.json in HSB', async () => {
-		const zip = await bytes('procreate');
+		const zip = await bytes('swatches');
 		const archive = new TextDecoder().decode(zip);
 
 		expect([...zip.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
@@ -88,18 +88,24 @@ describe('palette formats', () => {
 	});
 
 	it('round-trips the Ditherette format through palette import', async () => {
-		const imported = previewCustomPaletteImport(JSON.parse(await text('ditherette')));
+		const imported = previewCustomPaletteImport(JSON.parse(await text('palette.json')));
 
 		expect(imported.palettes).toEqual([palette]);
 	});
 
+	it('re-imports the exported built-in Wplace palette as an editable copy', async () => {
+		const json = await format('palette.json').encode(WPLACE).text();
+		const [copy] = previewCustomPaletteImport(JSON.parse(json)).palettes;
+
+		expect(copy).toMatchObject({ name: 'Wplace (Default) Copy', source: 'custom' });
+		expect(copy.colors.map((color) => color.key)).toEqual(WPLACE.colors.map((color) => color.key));
+	});
+
 	it.each([
-		['procreate', 'Up to 30 colours'],
-		['paint-net', undefined],
-		['ditherette', 'Custom palettes only'],
-		['gpl', undefined]
-	])('limits %s for the 63-colour built-in Wplace palette', (id, blocker) => {
-		expect(paletteFormatBlocker(format(id), WPLACE)).toBe(blocker);
+		['swatches', 'Up to 30 colours'],
+		['txt', undefined]
+	])('limits .%s for the 63-colour built-in Wplace palette', (extension, blocker) => {
+		expect(paletteFormatBlocker(format(extension), WPLACE)).toBe(blocker);
 	});
 
 	it('names files after the palette without path separators', () => {

@@ -601,8 +601,9 @@ function parseImportedPalette(value: unknown): Palette {
 	const record = value as { name?: unknown; colors?: unknown };
 	if (typeof record.name !== 'string' || !record.name.trim())
 		throw new Error('Imported palette needs a name.');
-	const name = cleanPaletteName(record.name);
-	if (name === WPLACE_PALETTE_NAME) throw new Error('Imported palette cannot replace Wplace.');
+	const cleanName = cleanPaletteName(record.name);
+	// The built-in palette stays immutable; importing it yields an editable copy, as Duplicate does.
+	const name = cleanName === WPLACE_PALETTE_NAME ? `${cleanName} Copy` : cleanName;
 	if (!Array.isArray(record.colors)) throw new Error('Imported palette needs a colors array.');
 	const importedColors = record.colors.map((color, index) => parseImportedColor(color, index));
 	const colors = withTransparentSwatch({

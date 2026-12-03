@@ -5,15 +5,12 @@ type Swatch = { name: string; rgb: Rgb };
 
 /** A palette file another app can open, keyed by the apps people look for. */
 export type PaletteFormat = {
-	id: string;
 	/** Apps that open the file, in the order people search for them. */
 	apps: string;
-	label: string;
+	/** Unique per format. */
 	extension: string;
 	/** Largest palette the target app keeps; larger palettes cannot use the format. */
 	maxColors?: number;
-	/** Only Ditherette's own format round-trips; it exists for custom palettes alone. */
-	customOnly?: boolean;
 	encode: (palette: Palette) => Blob;
 };
 
@@ -289,84 +286,24 @@ const PROCREATE_SLOTS = 30;
 const PAINT_DOT_NET_SLOTS = 96;
 
 export const PALETTE_FORMATS: readonly PaletteFormat[] = [
+	{ apps: 'Aseprite, LibreSprite, GIMP, Krita, Inkscape', extension: 'gpl', encode: gimp },
 	{
-		id: 'gpl',
-		apps: 'Aseprite, LibreSprite, GIMP, Krita, Inkscape',
-		label: 'GIMP palette',
-		extension: 'gpl',
-		encode: gimp
-	},
-	{
-		id: 'ase',
 		apps: 'Photoshop, Illustrator, InDesign, Affinity',
-		label: 'Adobe Swatch Exchange',
 		extension: 'ase',
 		encode: adobeSwatchExchange
 	},
-	{
-		id: 'aco',
-		apps: 'Photoshop',
-		label: 'Photoshop swatches',
-		extension: 'aco',
-		encode: photoshopSwatches
-	},
-	{
-		id: 'act',
-		apps: 'Photoshop (indexed colour)',
-		label: 'Photoshop colour table',
-		extension: 'act',
-		encode: photoshopColorTable
-	},
-	{
-		id: 'paint-net',
-		apps: 'Paint.NET',
-		label: 'Paint.NET palette',
-		extension: 'txt',
-		maxColors: PAINT_DOT_NET_SLOTS,
-		encode: paintDotNet
-	},
-	{
-		id: 'procreate',
-		apps: 'Procreate',
-		label: 'Procreate swatches',
-		extension: 'swatches',
-		maxColors: PROCREATE_SLOTS,
-		encode: procreate
-	},
-	{
-		id: 'jasc',
-		apps: 'Paint Shop Pro, Pro Motion, GraphicsGale',
-		label: 'JASC palette',
-		extension: 'pal',
-		encode: jasc
-	},
-	{
-		id: 'hex',
-		apps: 'Lospec, Pixelorama',
-		label: 'Hex list',
-		extension: 'hex',
-		encode: hexList
-	},
-	{
-		id: 'png',
-		apps: 'Any image editor',
-		label: 'PNG swatch strip',
-		extension: 'png',
-		encode: pngStrip
-	},
-	{
-		id: 'ditherette',
-		apps: 'Ditherette',
-		label: 'Ditherette palette',
-		extension: 'palette.json',
-		customOnly: true,
-		encode: ditherette
-	}
+	{ apps: 'Photoshop', extension: 'aco', encode: photoshopSwatches },
+	{ apps: 'Photoshop (indexed colour)', extension: 'act', encode: photoshopColorTable },
+	{ apps: 'Paint.NET', extension: 'txt', maxColors: PAINT_DOT_NET_SLOTS, encode: paintDotNet },
+	{ apps: 'Procreate', extension: 'swatches', maxColors: PROCREATE_SLOTS, encode: procreate },
+	{ apps: 'Paint Shop Pro, Pro Motion, GraphicsGale', extension: 'pal', encode: jasc },
+	{ apps: 'Lospec, Pixelorama', extension: 'hex', encode: hexList },
+	{ apps: 'Any image editor', extension: 'png', encode: pngStrip },
+	{ apps: 'Ditherette', extension: 'palette.json', encode: ditherette }
 ];
 
 /** Why a palette cannot use a format, or undefined when it can. */
 export function paletteFormatBlocker(format: PaletteFormat, palette: Palette) {
-	if (format.customOnly && palette.source !== 'custom') return 'Custom palettes only';
 	if (format.maxColors && swatches(palette).length > format.maxColors)
 		return `Up to ${format.maxColors} colours`;
 	return undefined;
