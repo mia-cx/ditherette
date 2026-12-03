@@ -13,7 +13,9 @@
 		DialogHeader,
 		DialogTitle
 	} from '$lib/components/ui/dialog';
+	import { paletteFileName, type PaletteFormat } from '$lib/palette/formats';
 	import { paletteColorEnabled, paletteMatteKey } from '$lib/palette/wplace';
+	import { downloadBlob } from '$lib/processing/png';
 	import { pixelCounts } from '$lib/processing/pixel-counts';
 	import { cn } from '$lib/utils';
 	import {
@@ -454,28 +456,8 @@
 		withPaletteError(() => deleteCustomPalette(palette.name));
 	}
 
-	function exportActivePalette() {
-		exportPalette({ scope: 'active' });
-	}
-
-	function exportPalette({ scope }: { scope: 'active' | 'all' }) {
-		const data =
-			scope === 'all'
-				? $palettes.filter((palette) => palette.source === 'custom')
-				: [currentPalette].filter((palette) => palette.source === 'custom');
-		if (!data.length) {
-			setPaletteMessage('There are no custom palettes to export.', 'error');
-			return;
-		}
-		const blob = new Blob([JSON.stringify(scope === 'all' ? data : data[0], null, 2)], {
-			type: 'application/json'
-		});
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = scope === 'all' ? 'ditherette-palettes.json' : `${data[0].name}.palette.json`;
-		link.click();
-		URL.revokeObjectURL(url);
+	function exportPalette(format: PaletteFormat) {
+		downloadBlob(format.encode(currentPalette), paletteFileName(format, currentPalette));
 	}
 
 	async function importPalette(event: Event) {
@@ -679,7 +661,7 @@
 				onDuplicatePalette={duplicatePalette}
 				onDeletePalette={deletePalette}
 				onImportPalette={() => importInput?.click()}
-				onExportPalette={exportActivePalette}
+				onExportPalette={exportPalette}
 			/>
 
 			{#if paletteMessage}

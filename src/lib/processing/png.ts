@@ -302,8 +302,8 @@ export async function decodePng(
 	return { data, width, height };
 }
 
-/** Publish a finished PNG; callers must check export identity before invoking this. */
-export function downloadPngBlob(blob: Blob, filename = 'ditherette.png') {
+/** Save a finished file; image exports must check export identity before invoking this. */
+export function downloadBlob(blob: Blob, filename = 'ditherette.png') {
 	const url = URL.createObjectURL(blob);
 	const link = document.createElement('a');
 	link.href = url;

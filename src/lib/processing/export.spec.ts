@@ -14,7 +14,7 @@ import { activeEffectSteps, addEffect, effectLayers, updateEffect } from '$lib/s
 import { selectedPalette } from '$lib/stores/app';
 import { useTestStorageEngine } from '@nanostores/persistent';
 
-vi.mock('./png', () => ({ downloadPngBlob: vi.fn() }));
+vi.mock('./png', () => ({ downloadBlob: vi.fn() }));
 vi.mock('./png-worker', () => ({ encodeIndexedPngOffThread: vi.fn() }));
 vi.mock('./live-effects', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./live-effects')>()),
@@ -22,7 +22,7 @@ vi.mock('./live-effects', async (importOriginal) => ({
 }));
 
 import { cancelPngExport, exportable, exportPng } from './export';
-import { downloadPngBlob } from './png';
+import { downloadBlob } from './png';
 import { encodeIndexedPngOffThread } from './png-worker';
 import { processingIdentityHash } from './hash';
 import { measurePaletteFits } from './live-effects';
@@ -116,7 +116,7 @@ it('posts one snapshot of the state at export time', async () => {
 	// The export's hash must match the image's; rebuild the image under the fit step.
 	processedImage.set(exportableImage());
 	exportPng();
-	await vi.waitFor(() => expect(downloadPngBlob).toHaveBeenCalledOnce());
+	await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce());
 
 	// A look edit mid-measurement must not reach the posted event.
 	const step = effectLayers.get().find((item) => item.id === layer.id)!.step;
@@ -151,13 +151,10 @@ describe('export lifecycle', () => {
 		processedImage.set(exportableImage());
 		const complete = pendingEncode();
 		exportPng();
-		expect(downloadPngBlob).not.toHaveBeenCalled();
+		expect(downloadBlob).not.toHaveBeenCalled();
 		complete();
 		await vi.waitFor(() =>
-			expect(downloadPngBlob).toHaveBeenCalledWith(
-				expect.any(Blob),
-				'A-nice-image-ditherette-2x2.png'
-			)
+			expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'A-nice-image-ditherette-2x2.png')
 		);
 	});
 
@@ -186,7 +183,7 @@ describe('export lifecycle', () => {
 			expect(signal.aborted).toBe(true);
 			complete();
 			await new Promise((done) => setTimeout(done, 0));
-			expect(downloadPngBlob).not.toHaveBeenCalled();
+			expect(downloadBlob).not.toHaveBeenCalled();
 			expect(fetch).not.toHaveBeenCalled();
 			unsubscribe();
 		}
@@ -200,10 +197,10 @@ describe('export lifecycle', () => {
 		exportPng();
 		expect(firstSignal.aborted).toBe(true);
 		second();
-		await vi.waitFor(() => expect(downloadPngBlob).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce());
 		first();
 		await new Promise((done) => setTimeout(done, 0));
-		expect(downloadPngBlob).toHaveBeenCalledOnce();
+		expect(downloadBlob).toHaveBeenCalledOnce();
 	});
 
 	it('worker failure publishes no file or telemetry and allows retry', async () => {
@@ -215,10 +212,10 @@ describe('export lifecycle', () => {
 		vi.mocked(encodeIndexedPngOffThread).mockRejectedValueOnce(error);
 		exportPng();
 		await vi.waitFor(() => expect(log).toHaveBeenCalledWith('PNG export failed.', error));
-		expect(downloadPngBlob).not.toHaveBeenCalled();
+		expect(downloadBlob).not.toHaveBeenCalled();
 		expect(fetch).not.toHaveBeenCalled();
 		exportPng();
-		await vi.waitFor(() => expect(downloadPngBlob).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce());
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
 	});
 });

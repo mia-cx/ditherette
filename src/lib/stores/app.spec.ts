@@ -162,8 +162,33 @@ describe('custom palette state persistence', () => {
 		paletteEnabled.set({});
 	});
 
-	it('rejects imported palette names after normalization', () => {
-		expect(() => previewCustomPaletteImport(importRecord(' Wplace (Default) '))).toThrow(/Wplace/);
+	it('imports the built-in palette name as an editable copy after normalization', () => {
+		const { palettes } = previewCustomPaletteImport(importRecord(' Wplace (Default) '));
+
+		expect(palettes.map((palette) => palette.name)).toEqual(['Wplace (Default) Copy']);
+	});
+
+	it('imports the built-in palette beside an existing copy instead of replacing it', () => {
+		customPalettes.set([{ ...customPalette, name: 'Wplace (Default) Copy' }]);
+
+		const preview = previewCustomPaletteImport(importRecord('Wplace (Default)'));
+
+		expect(preview.palettes.map((palette) => palette.name)).toEqual(['Wplace (Default) Copy 2']);
+		expect(preview.overwrites).toEqual([]);
+	});
+
+	it('names the built-in copy around explicit names in the same import', () => {
+		customPalettes.set([{ ...customPalette, name: 'Wplace (Default) Copy' }]);
+
+		const preview = previewCustomPaletteImport([
+			importRecord('Wplace (Default)'),
+			importRecord('Wplace (Default) Copy 2')
+		]);
+
+		expect(preview.palettes.map((palette) => palette.name)).toEqual([
+			'Wplace (Default) Copy 3',
+			'Wplace (Default) Copy 2'
+		]);
 	});
 
 	it('rejects duplicate imported palette names after normalization', () => {

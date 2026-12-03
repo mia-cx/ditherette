@@ -38,8 +38,8 @@
 	<h2>Make your own palette</h2>
 	<p>
 		Open the palette menu and duplicate a palette, then add colours with New, edit them or delete
-		them. Import and Export move custom palettes as JSON files, so you can keep one in a file or
-		share it. Custom palettes are saved in your browser.
+		them. Export saves a palette for Ditherette, Aseprite, Photoshop, Procreate, Paint.NET and other
+		apps, and Import loads Ditherette palette files. Custom palettes are saved in your browser.
 	</p>
 
 	<h2>Choose how colour difference is measured</h2>

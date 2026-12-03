@@ -17,7 +17,7 @@ import { looksApplied } from '$lib/stores/fit-looks';
 import { buildExportEvent, type FitEvent } from '$lib/telemetry/event';
 import { measurePaletteFits } from './live-effects';
 import { processingIdentityHash } from './hash';
-import { downloadPngBlob } from './png';
+import { downloadBlob } from './png';
 import { encodeIndexedPngOffThread } from './png-worker';
 import type { ProcessedImage } from './types';
 
@@ -90,7 +90,7 @@ export function exportPng() {
 	const completed = encodeIndexedPngOffThread(image, controller.signal)
 		.then((blob) => {
 			if (controller.signal.aborted || !isCurrent()) return false;
-			downloadPngBlob(blob, filename);
+			downloadBlob(blob, filename);
 			return true;
 		})
 		.catch((error: unknown) => {

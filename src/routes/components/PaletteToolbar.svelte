@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import {
+		DropdownMenu,
+		DropdownMenuContent,
+		DropdownMenuItem
+	} from '$lib/components/ui/dropdown-menu';
 	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
+	import { PALETTE_FORMATS, paletteFormatBlocker, type PaletteFormat } from '$lib/palette/formats';
 	import type { Palette } from '$lib/processing/types';
 	import { cn } from '$lib/utils';
 	import PaletteSwatchStrip from './PaletteSwatchStrip.svelte';
@@ -18,7 +24,7 @@
 		onDuplicatePalette: (palette: Palette) => void;
 		onDeletePalette: (palette: Palette) => void;
 		onImportPalette: () => void;
-		onExportPalette: () => void;
+		onExportPalette: (format: PaletteFormat) => void;
 		hideHeading?: boolean;
 	};
 
@@ -35,6 +41,8 @@
 	}: Props = $props();
 
 	let open = $state(false);
+	let exportOpen = $state(false);
+	let triggerRef = $state<HTMLElement | null>(null);
 	let hoveredPaletteName = $state<string | null>(null);
 
 	function keepPaletteActionSeparate(event: Event) {
@@ -48,6 +56,7 @@
 	{/if}
 	<Select bind:open bind:value={preset} type="single">
 		<SelectTrigger
+			bind:ref={triggerRef}
 			id="palette-preset"
 			size="auto"
 			class="!w-full max-w-full items-center gap-3 p-3 text-left whitespace-normal"
@@ -151,8 +160,8 @@
 					<Button
 						variant="outline"
 						onclick={() => {
-							onExportPalette();
 							open = false;
+							exportOpen = true;
 						}}
 					>
 						<DownloadIcon weight="bold" />
@@ -162,4 +171,19 @@
 			</div>
 		</SelectContent>
 	</Select>
+	<!-- The palette picker anchors the format menu, since Export lives inside the closing picker. -->
+	<DropdownMenu bind:open={exportOpen}>
+		<DropdownMenuContent
+			customAnchor={triggerRef}
+			class="max-h-(--bits-dropdown-menu-content-available-height)"
+		>
+			{#each PALETTE_FORMATS as format (format.extension)}
+				{@const blocker = paletteFormatBlocker(format, currentPalette)}
+				<DropdownMenuItem disabled={blocker !== undefined} onSelect={() => onExportPalette(format)}>
+					<span class="min-w-0 flex-1">{format.apps}</span>
+					<span class="shrink-0 text-muted-foreground">{blocker ?? `.${format.extension}`}</span>
+				</DropdownMenuItem>
+			{/each}
+		</DropdownMenuContent>
+	</DropdownMenu>
 </div>
