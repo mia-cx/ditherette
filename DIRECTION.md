@@ -22,10 +22,12 @@ Keep that workflow clear and fast, including large images.
   compatibility checks.
 - Batch converts a folder: shared defaults, per-image own settings stored as changes,
   and one ZIP of indexed PNGs at their folder paths. It exists for map projects such as
-  the full Celeste map, one template per room. Next: accept per-image positions in a
-  standard format, with best-effort inference of relative placement from game asset or
-  data dumps, so only one image needs an absolute Wplace position; then export `.wplace`
-  files from the web editor.
+  the full Celeste map, one template per room. Positions place images relative to each
+  other within a group (the standard `{ "path": { "x", "y", "group"? } }` form, or Berry
+  Camp's `celeste.json`, one group per chapter side). One image exported, placed on
+  Wplace and loaded back as `.wplace` anchors its group, and the ZIP then carries a
+  `.wplace` beside every placed PNG. Next: best-effort inference of relative placement
+  from other games' asset or data dumps.
 - The palette shows per-colour pixel counts and the total pixels to paint.
   Its tag and Edit controls remain accessible in narrow panels.
 - Source previews reuse recent effects results and retain the uploaded colour
