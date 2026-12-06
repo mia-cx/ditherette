@@ -15,7 +15,7 @@ function makeCrcTable() {
 	return table;
 }
 
-function crc32(bytes: Uint8Array) {
+export function crc32(bytes: Uint8Array) {
 	const table = (crcTable ??= makeCrcTable());
 	let crc = 0xffffffff;
 	for (const byte of bytes) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);

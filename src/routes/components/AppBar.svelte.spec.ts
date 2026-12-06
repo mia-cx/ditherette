@@ -25,7 +25,13 @@ const focus = (element: Element) => (element as HTMLElement).focus();
 
 it('opens with the command shortcut and drives the preview with bare keys', async () => {
 	const onChooseImage = vi.fn();
-	await render(AppBar, { hasImage: true, studio: false, onChooseImage, onClear: () => {} });
+	await render(AppBar, {
+		hasImage: true,
+		studio: false,
+		onChooseImage,
+		onChooseFolder: () => {},
+		onClear: () => {}
+	});
 	await userEvent.keyboard('{Control>}o{/Control}');
 	await userEvent.keyboard('{Meta>}o{/Meta}');
 	expect(onChooseImage).toHaveBeenCalledTimes(1);
@@ -40,6 +46,7 @@ it('ignores view keys while there is no image', async () => {
 		hasImage: false,
 		studio: false,
 		onChooseImage: () => {},
+		onChooseFolder: () => {},
 		onClear: () => {}
 	});
 	await userEvent.keyboard('0');
@@ -51,6 +58,7 @@ it('sets the dither algorithm from Image > Dither', async () => {
 		hasImage: true,
 		studio: false,
 		onChooseImage: () => {},
+		onChooseFolder: () => {},
 		onClear: () => {}
 	});
 	focus(page.getByRole('menuitem', { name: 'Image', exact: true }).element());
@@ -74,6 +82,7 @@ it('undoes and redoes settings with Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y', async () 
 			hasImage: true,
 			studio: false,
 			onChooseImage: () => {},
+			onChooseFolder: () => {},
 			onClear: () => {}
 		});
 		updateDitherSettings({ algorithm: 'atkinson' });
@@ -101,6 +110,7 @@ it('leaves Ctrl+Z to text editors and handled keys, and undoes from other contro
 			hasImage: true,
 			studio: false,
 			onChooseImage: () => {},
+			onChooseFolder: () => {},
 			onClear: () => {}
 		});
 		updateDitherSettings({ algorithm: 'atkinson' });

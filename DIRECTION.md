@@ -20,6 +20,12 @@ Keep that workflow clear and fast, including large images.
   Writes still wait for transaction completion; timed persistence qualification remains open.
 - The dependency audit is clear. Scoped security overrides carry executable
   compatibility checks.
+- Batch converts a folder: shared defaults, per-image own settings stored as changes,
+  and one ZIP of indexed PNGs at their folder paths. It exists for map projects such as
+  the full Celeste map, one template per room. Next: accept per-image positions in a
+  standard format, with best-effort inference of relative placement from game asset or
+  data dumps, so only one image needs an absolute Wplace position; then export `.wplace`
+  files from the web editor.
 - The palette shows per-colour pixel counts and the total pixels to paint.
   Its tag and Edit controls remain accessible in narrow panels.
 - Source previews reuse recent effects results and retain the uploaded colour

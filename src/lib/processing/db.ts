@@ -241,6 +241,42 @@ export async function clearPersistedImages() {
 	});
 }
 
+/** Batch files share the store under this prefix, keyed by item id. */
+const BATCH_PREFIX = 'batch:';
+// A function, not a constant: this module also loads during server rendering, which has no IndexedDB.
+const batchKeys = () => IDBKeyRange.bound(BATCH_PREFIX, `${BATCH_PREFIX}\uffff`);
+
+/** Replace every saved batch file with `files`, in one transaction. */
+export async function saveBatchFiles(files: ReadonlyMap<string, Blob>) {
+	await withWriteTransaction((store) => {
+		store.delete(batchKeys());
+		for (const [id, blob] of files) store.put(blob, `${BATCH_PREFIX}${id}`);
+	});
+}
+
+export async function loadBatchFiles(): Promise<Map<string, Blob>> {
+	const files = new Map<string, Blob>();
+	const tx = await openTransaction('readonly');
+	await new Promise<void>((resolve, reject) => {
+		const request = tx.objectStore(STORE).openCursor(batchKeys());
+		request.onsuccess = () => {
+			const cursor = request.result;
+			if (!cursor) return;
+			if (cursor.value instanceof Blob)
+				files.set(String(cursor.key).slice(BATCH_PREFIX.length), cursor.value);
+			cursor.continue();
+		};
+		tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+		tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+		tx.oncomplete = () => resolve();
+	});
+	return files;
+}
+
+export async function clearBatchFiles() {
+	await withStore('readwrite', (store) => store.delete(batchKeys()));
+}
+
 export function sourceMetaFromRecord(record: SourceImageRecord) {
 	return {
 		name: record.name,

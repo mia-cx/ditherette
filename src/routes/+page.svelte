@@ -29,6 +29,9 @@
 		uiSettings
 	} from '$lib/stores/app';
 	import { effectLayers } from '$lib/stores/effects';
+	import { batch, closeBatch, openBatch, startBatch } from '$lib/stores/batch';
+	import BatchPanel from './components/BatchPanel.svelte';
+	import { showWindow } from './components/studio/workspace';
 	import { startSettingsHistory } from '$lib/stores/history';
 	import PipelinePanel from './components/effects/PipelinePanel.svelte';
 	import ScopesPanel from './components/scopes/ScopesPanel.svelte';
@@ -50,6 +53,7 @@
 		uiSettings.get().controlAccordionSections ?? ['dimensions', 'dither', 'color']
 	);
 	let fileInput = $state<HTMLInputElement>();
+	let folderInput = $state<HTMLInputElement>();
 	let uploadError = $state<string>();
 
 	// The studio needs room for docked windows; smaller screens stack the same controls.
@@ -73,6 +77,7 @@
 		const stopProcessing = startAutoProcessing();
 		const stopLiveEffects = startLiveEffects();
 		const stopHistory = startSettingsHistory();
+		const stopBatch = startBatch();
 		void restorePersistedImages().catch((error) => {
 			if (isSourceSuperseded(error)) return;
 			uploadError = error instanceof Error ? error.message : 'Could not restore saved image.';
@@ -81,6 +86,7 @@
 			stopProcessing();
 			stopLiveEffects();
 			stopHistory();
+			stopBatch();
 		};
 	});
 
@@ -88,10 +94,31 @@
 		fileInput?.click();
 	}
 
+	function chooseFolder() {
+		folderInput?.click();
+	}
+
+	async function onFolderChange(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = [...(input.files ?? [])];
+		input.value = '';
+		if (!files.length) return;
+		if ($batch && !confirm('Close the open folder and open this one?')) return;
+		uploadError = undefined;
+		try {
+			await openBatch(files);
+			if (studio.current) showWindow('batch');
+		} catch (error) {
+			if (isSourceSuperseded(error)) return;
+			uploadError = error instanceof Error ? error.message : 'Could not open that folder.';
+		}
+	}
+
 	async function loadImageFile(file: File) {
 		if ($hasImage && !confirm('Replace the current image with this file?')) return;
 		uploadError = undefined;
 		try {
+			if ($batch) await closeBatch();
 			await setSourceFile(file);
 		} catch (error) {
 			if (isSourceSuperseded(error)) return;
@@ -102,6 +129,7 @@
 	async function clearImageData() {
 		uploadError = undefined;
 		try {
+			await closeBatch();
 			await clearAllImageData();
 		} catch (error) {
 			uploadError = error instanceof Error ? error.message : 'Could not clear saved image data.';
@@ -139,12 +167,21 @@
 	accept="image/png,image/jpeg,image/webp,image/gif"
 	onchange={onFileChange}
 />
+<input
+	bind:this={folderInput}
+	class="sr-only"
+	type="file"
+	webkitdirectory
+	multiple
+	onchange={onFolderChange}
+/>
 
 <div class="flex min-h-svh flex-col bg-background lg:h-svh">
 	<AppBar
 		hasImage={$hasImage}
 		studio={studio.current}
 		onChooseImage={chooseImage}
+		onChooseFolder={chooseFolder}
 		onClear={clearImageData}
 		extras={appBarExtras}
 	/>
@@ -190,6 +227,19 @@
 {#snippet stackedControls()}
 	<div class="grid gap-4">
 		<Accordion type="multiple" bind:value={openSections} class="border border-border bg-card">
+			{#if $batch}
+				<AccordionItem value="batch">
+					<AccordionTrigger class="px-4">
+						<span class="flex items-center gap-2 text-sm">
+							Batch
+							<Badge variant="outline" class="font-mono">{$batch.items.length}</Badge>
+						</span>
+					</AccordionTrigger>
+					<AccordionContent>
+						<div class="h-[28rem]"><BatchPanel /></div>
+					</AccordionContent>
+				</AccordionItem>
+			{/if}
 			<AccordionItem value="effects">
 				<AccordionTrigger class="px-4">
 					<span class="flex items-center gap-2 text-sm">
