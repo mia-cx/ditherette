@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { parsePositions, positionFor, tileCoords, wplaceFile, wplaceOrigin } from './placement';
+
+describe('.wplace placement', () => {
+	it('reads the corner Wplace placed an exported template at', () => {
+		// Bounds from a real Wplace export, placed at canvas pixel (794966, 1697843).
+		const exported = {
+			bounds: {
+				north: -75.5780655209011,
+				south: -75.58301185261782,
+				west: -40.25988281250001,
+				east: -40.240019531250006
+			}
+		};
+		expect(wplaceOrigin(exported)).toEqual({ x: 794966, y: 1697843 });
+		expect(tileCoords({ x: 794966, y: 1697843 })).toBe('794, 1697, 966, 843');
+	});
+
+	it('writes templates that read back at the same pixel', () => {
+		for (const origin of [
+			{ x: 0, y: 0 },
+			{ x: 326_673, y: 1_784_172 },
+			{ x: 999_999, y: 1_000_000 },
+			{ x: 2_047_999, y: 2_047_000 }
+		]) {
+			const file = wplaceFile(
+				'room',
+				'data:image/png;base64,',
+				{ width: 320, height: 184 },
+				origin
+			);
+			expect(wplaceOrigin(JSON.parse(JSON.stringify(file)))).toEqual(origin);
+		}
+	});
+});
+
+describe('positions', () => {
+	it("groups Berry Camp's Celeste rooms by chapter side and matches them by path", () => {
+		const celeste = {
+			chapters: [
+				{
+					id: 'city',
+					sides: [
+						{
+							id: 'a',
+							rooms: {
+								'1': { canvas: { position: { x: 0, y: 0 } } },
+								'2': { canvas: { position: { x: 240, y: -184 } } }
+							}
+						}
+					]
+				},
+				{
+					id: 'site',
+					sides: [{ id: 'a', rooms: { '1': { canvas: { position: { x: 8, y: 16 } } } } }]
+				}
+			]
+		};
+		const positions = parsePositions(celeste);
+		expect(positionFor(positions, 'rooms/city/a/2.png')).toEqual({
+			group: 'city/a',
+			x: 240,
+			y: -184
+		});
+		expect(positionFor(positions, 'celeste/site/a/1.png')).toEqual({
+			group: 'site/a',
+			x: 8,
+			y: 16
+		});
+		expect(positionFor(positions, 'city/b/1.png')).toBeUndefined();
+	});
+
+	it('reads the standard form', () => {
+		const positions = parsePositions({
+			'level/start.png': { x: 4, y: 5 },
+			'level/end': { x: 9, y: 1 }
+		});
+		expect(positionFor(positions, 'maps/level/start.png')).toEqual({ group: '', x: 4, y: 5 });
+		expect(() => parsePositions({ name: 'no positions' })).toThrow();
+	});
+});

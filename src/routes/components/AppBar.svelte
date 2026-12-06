@@ -53,9 +53,10 @@
 		studio: boolean;
 		extras?: Snippet;
 		onChooseImage: () => void;
+		onChooseFolder: () => void;
 		onClear: () => void | Promise<void>;
 	};
-	let { hasImage, studio, extras, onChooseImage, onClear }: Props = $props();
+	let { hasImage, studio, extras, onChooseImage, onChooseFolder, onClear }: Props = $props();
 
 	let mac = $state(true);
 	onMount(() => {
@@ -148,6 +149,7 @@
 				<MenubarItem onSelect={onChooseImage}>
 					Open image…<MenubarShortcut>{command('O')}</MenubarShortcut>
 				</MenubarItem>
+				<MenubarItem onSelect={onChooseFolder}>Open folder…</MenubarItem>
 				<MenubarItem disabled={!$exportable} onSelect={exportPng}>
 					Export PNG<MenubarShortcut>{command('E')}</MenubarShortcut>
 				</MenubarItem>
