@@ -6,17 +6,23 @@
 		batch,
 		batchExport,
 		batchFiles,
+		anchorSelected,
+		canvasOrigin,
 		closeBatch,
 		exportBatch,
+		loadPositions,
 		selectBatchItem,
 		selectedBatchItem,
 		setOwnSettings
 	} from '$lib/stores/batch';
+	import { tileCoords } from '$lib/placement';
 	import DownloadIcon from 'phosphor-svelte/lib/DownloadSimple';
 	import XIcon from 'phosphor-svelte/lib/X';
 
 	let exporting = $state<AbortController>();
 	let message = $state<string>();
+	let positionsInput = $state<HTMLInputElement>();
+	let wplaceInput = $state<HTMLInputElement>();
 
 	/** One thumbnail URL per file, released when the files change. */
 	const thumbnails = $derived(
@@ -43,6 +49,26 @@
 				message = error instanceof Error ? error.message : 'Export failed.';
 		} finally {
 			exporting = undefined;
+		}
+	}
+
+	const placedCount = $derived($batch?.items.filter((item) => item.position).length ?? 0);
+	const selectedOrigin = $derived(
+		$batch && $selectedBatchItem ? canvasOrigin($selectedBatchItem, $batch) : undefined
+	);
+
+	/** Read the JSON file chosen in `event`'s input, then reset the input for the next pick. */
+	async function readJson(event: Event, use: (value: unknown) => void) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		message = undefined;
+		try {
+			use(JSON.parse(await file.text()));
+		} catch (error) {
+			if (error instanceof SyntaxError) message = `${file.name} isn't JSON.`;
+			else message = error instanceof Error ? error.message : `Couldn't read ${file.name}.`;
 		}
 	}
 
@@ -93,6 +119,55 @@
 					/>
 				</div>
 			{/if}
+
+			<div class="grid gap-2">
+				<div class="flex gap-2">
+					<Button
+						size="sm"
+						variant="outline"
+						class="flex-1"
+						disabled={Boolean(exporting)}
+						onclick={() => positionsInput?.click()}>Load positions…</Button
+					>
+					<Button
+						size="sm"
+						variant="outline"
+						class="flex-1"
+						disabled={Boolean(exporting) || !$selectedBatchItem?.position}
+						onclick={() => wplaceInput?.click()}>Place from .wplace…</Button
+					>
+				</div>
+				<p class="text-xs text-muted-foreground">
+					{#if !placedCount}
+						Load positions to export each image as a .wplace template.
+					{:else if !$selectedBatchItem?.position}
+						{placedCount} of {$batch.items.length} images have positions. This one doesn't.
+					{:else if selectedOrigin}
+						This image starts at <span class="font-mono">{tileCoords(selectedOrigin)}</span>.
+					{:else}
+						Place this image on Wplace, export it as .wplace, and load it here to place every image
+						in {$selectedBatchItem.position.group || 'the batch'}.
+					{/if}
+				</p>
+				<input
+					bind:this={positionsInput}
+					class="sr-only"
+					type="file"
+					accept=".json,application/json"
+					onchange={(event) =>
+						readJson(event, (value) => {
+							const placed = loadPositions(value);
+							message = placed ? undefined : 'None of those positions match these images.';
+						})}
+				/>
+				<input
+					bind:this={wplaceInput}
+					class="sr-only"
+					type="file"
+					accept=".wplace,.json"
+					onchange={(event) => readJson(event, anchorSelected)}
+				/>
+			</div>
 
 			{#if exporting && $batchExport}
 				<div class="flex items-center gap-2">

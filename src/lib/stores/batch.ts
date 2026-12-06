@@ -24,6 +24,14 @@ import {
 	updateOutputSettings
 } from './app';
 import { effectLayers, type EffectLayer } from './effects';
+import {
+	parsePositions,
+	positionFor,
+	wplaceFile,
+	wplaceOrigin,
+	type GroupPoint,
+	type Point
+} from '$lib/placement';
 
 /**
  * The settings a batch shares. Size follows each image through `scaleFactor`, and a crop only
@@ -51,6 +59,8 @@ export type BatchItem = {
 	crop?: CropRect;
 	/** Present once the image has its own settings, even before any of them differ. */
 	overrides?: BatchOverrides;
+	/** Where the image sits relative to the rest of its group, from a positions file. */
+	position?: GroupPoint;
 };
 
 export type Batch = {
@@ -58,6 +68,8 @@ export type Batch = {
 	defaults: BatchSettings;
 	items: BatchItem[];
 	selected: string;
+	/** The canvas pixel of each anchored group's position (0, 0), at the default scale. */
+	origins?: Record<string, Point>;
 };
 
 const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif)$/i;
@@ -257,6 +269,67 @@ export async function openBatch(files: readonly File[]) {
 	await selectBatchItem(items[0]!.id);
 }
 
+/**
+ * Give every image the position a positions file names for its path, replacing earlier positions
+ * and anchors. Returns how many images it placed.
+ */
+export function loadPositions(value: unknown) {
+	const current = batch.get();
+	if (!current) return 0;
+	const positions = parsePositions(value);
+	const items = current.items.map((item) => ({
+		...item,
+		position: positionFor(positions, item.path)
+	}));
+	batch.set({ ...current, items, origins: {} });
+	return items.filter((item) => item.position).length;
+}
+
+/**
+ * Where an image's top-left corner falls relative to its group's (0, 0), in output pixels. Positions
+ * scale with the default scale, so the images keep fitting together; a crop moves the corner.
+ */
+function offsetOf(item: BatchItem, scale: number): Point | undefined {
+	if (!item.position) return undefined;
+	return {
+		x: Math.round((item.position.x + (item.crop?.x ?? 0)) * scale),
+		y: Math.round((item.position.y + (item.crop?.y ?? 0)) * scale)
+	};
+}
+
+/** The canvas pixel of an image's top-left corner, once its group is anchored. */
+export function canvasOrigin(item: BatchItem, current: Batch): Point | undefined {
+	const offset = offsetOf(item, current.defaults.output.scaleFactor);
+	const origin = item.position && current.origins?.[item.position.group];
+	return offset && origin && { x: origin.x + offset.x, y: origin.y + offset.y };
+}
+
+/** Anchor the selected image's group where a `.wplace` export of that image sits on the map. */
+export function anchorSelected(file: unknown) {
+	const current = batch.get();
+	const item = selectedBatchItem.get();
+	if (!current || !item) return;
+	const offset = offsetOf(item, current.defaults.output.scaleFactor);
+	if (!offset || !item.position) throw new Error('Load positions that include this image first.');
+	const placed = wplaceOrigin(file);
+	batch.set({
+		...current,
+		origins: {
+			...current.origins,
+			[item.position.group]: { x: placed.x - offset.x, y: placed.y - offset.y }
+		}
+	});
+}
+
+function dataUrl(blob: Blob) {
+	return new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result as string);
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(blob);
+	});
+}
+
 /** Close the batch. The editor keeps the image it shows, as a single image. */
 export async function closeBatch() {
 	selectGeneration++;
@@ -291,8 +364,9 @@ function settledOutput(signal: AbortSignal) {
 
 /**
  * Process every image with its settings and download the indexed PNGs as one zip, at their folder
- * paths. Each image passes through the editor, so the files match what it shows. Returns the paths
- * that failed; the rest still export.
+ * paths. Each image passes through the editor, so the files match what it shows. An image whose
+ * group is anchored also gets a `.wplace` file at its place on the map. Returns the paths that
+ * failed; the rest still export.
  */
 export async function exportBatch(signal: AbortSignal) {
 	const current = batch.get();
@@ -308,7 +382,14 @@ export async function exportBatch(signal: AbortSignal) {
 				if (!(await selectBatchItem(item.id))) throw new Error(`Could not open ${item.path}.`);
 				const image = await settledOutput(signal);
 				const blob = await encodeIndexedPngOffThread(image, signal);
-				files.push({ path: item.path.replace(/\.[^./]+$/, '') + '.png', blob });
+				const base = item.path.replace(/\.[^./]+$/, '');
+				files.push({ path: `${base}.png`, blob });
+				const origin = canvasOrigin(item, current);
+				if (origin) {
+					const size = { width: image.width, height: image.height };
+					const template = wplaceFile(base, await dataUrl(blob), size, origin);
+					files.push({ path: `${base}.wplace`, blob: new Blob([JSON.stringify(template)]) });
+				}
 			} catch (error) {
 				if (signal.aborted) throw error;
 				failed.push(item.path);
