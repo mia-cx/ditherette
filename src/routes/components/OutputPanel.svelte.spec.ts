@@ -38,6 +38,17 @@ it('upscales from scale and dimension inputs while keeping the slider in its ori
 	await expect.element(page.getByLabelText('Scale', { exact: true })).toHaveValue(4);
 });
 
+it('keeps a large upscale when it mounts before the source has loaded', async () => {
+	// After a reload the saved output arrives before the 34×13 source does.
+	sourceMeta.set(undefined);
+	outputSettings.set({ ...outputSettings.get(), width: 9251, height: 3537, scaleFactor: 272 });
+	render(OutputPanel, { hasImage: true });
+	sourceMeta.set({ name: 'tiny.png', width: 34, height: 13, type: 'image/png', updatedAt: 2 });
+	await expect.element(page.getByLabelText('Scale', { exact: true })).toHaveValue(272);
+	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(9248);
+	await expect.element(page.getByLabelText('Height', { exact: true })).toHaveValue(3536);
+});
+
 it('moves the scale slider without measuring the page for each of its steps', async () => {
 	render(OutputPanel, { hasImage: true });
 	const slider = page.getByRole('slider');
