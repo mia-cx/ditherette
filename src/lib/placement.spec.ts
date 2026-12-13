@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	fitsCanvas,
 	parsePositions,
-	positionFor,
+	positionsFor,
 	tileCoords,
 	wplaceFile,
 	wplaceOrigin
@@ -64,17 +64,15 @@ describe('positions', () => {
 			]
 		};
 		const positions = parsePositions(celeste);
-		expect(positionFor(positions, 'rooms/city/a/2.png')).toEqual({
-			group: 'city/a',
-			x: 240,
-			y: -184
-		});
-		expect(positionFor(positions, 'celeste/site/a/1.png')).toEqual({
-			group: 'site/a',
-			x: 8,
-			y: 16
-		});
-		expect(positionFor(positions, 'city/b/1.png')).toBeUndefined();
+		expect(
+			positionsFor(positions, ['rooms/city/a/2.png', 'celeste/site/a/1.png', 'city/b/1.png'])
+		).toEqual([{ group: 'city/a', x: 240, y: -184 }, { group: 'site/a', x: 8, y: 16 }, undefined]);
+
+		// One side's folder on its own: `a/1` exists in both chapters, `a/2` only in City.
+		expect(positionsFor(positions, ['a/1.png', 'a/2.png'])).toEqual([
+			{ group: 'city/a', x: 0, y: 0 },
+			{ group: 'city/a', x: 240, y: -184 }
+		]);
 	});
 
 	it('reads the standard form', () => {
@@ -82,13 +80,13 @@ describe('positions', () => {
 			'level/start.png': { x: 4, y: 5 },
 			'level/end': { x: 9, y: 1 }
 		});
-		expect(positionFor(positions, 'maps/level/start.png')).toEqual({ group: '', x: 4, y: 5 });
+		expect(positionsFor(positions, ['maps/level/start.png'])).toEqual([{ group: '', x: 4, y: 5 }]);
 		expect(() => parsePositions({ name: 'no positions' })).toThrow();
 	});
 
 	it('keeps dots that are not an image extension', () => {
 		const positions = parsePositions({ 'room.v2': { x: 3, y: 7 } });
-		expect(positionFor(positions, 'rooms/room.v2.png')).toEqual({ group: '', x: 3, y: 7 });
+		expect(positionsFor(positions, ['rooms/room.v2.png'])).toEqual([{ group: '', x: 3, y: 7 }]);
 	});
 });
 

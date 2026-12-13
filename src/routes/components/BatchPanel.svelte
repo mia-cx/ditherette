@@ -168,7 +168,9 @@
 					onchange={(event) =>
 						readJson(event, (value) => {
 							const placed = loadPositions(value);
-							message = placed ? undefined : 'None of those positions match these images.';
+							message = placed
+								? undefined
+								: `None of those positions match paths like ${$batch?.items[0]?.path}.`;
 						})}
 				/>
 				<input
