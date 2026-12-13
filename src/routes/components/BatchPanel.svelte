@@ -170,7 +170,7 @@
 							const { placed, ambiguous } = loadPositions(value);
 							if (ambiguous)
 								message =
-									'Some images match more than one folder in the positions file. Open the folder above this one to place them.';
+									"Ditherette can't tell which folder in the positions file some of these images belong to. Open the folder above this one to place them.";
 							else if (!placed)
 								message = `None of those positions match paths like ${$batch?.items[0]?.path}.`;
 							else message = undefined;
