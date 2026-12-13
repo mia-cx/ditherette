@@ -51,11 +51,14 @@
 	const items = $derived(
 		$batch?.items.filter((item) => item.position && item.position.group === $viewedGroup) ?? []
 	);
+	// Exports and renders change the selection on every image. Keyed by the group's ids as a string,
+	// the source URLs survive those changes, so the stage doesn't decode every source again.
+	const itemIds = $derived(items.map((item) => item.id).join('\n'));
 	const sourceUrls = $derived(
 		new Map(
-			items.flatMap((item) => {
-				const blob = $batchFiles.get(item.id);
-				return blob ? [[item.id, URL.createObjectURL(blob)] as const] : [];
+			itemIds.split('\n').flatMap((id) => {
+				const blob = $batchFiles.get(id);
+				return blob ? [[id, URL.createObjectURL(blob)] as const] : [];
 			})
 		)
 	);
@@ -248,7 +251,11 @@
 
 	/** Draw a room's indexed output into its canvas at the output's own resolution. */
 	function paint(canvas: HTMLCanvasElement, image: ProcessedImage) {
+		let drawn: ProcessedImage | undefined;
 		const draw = (next: ProcessedImage) => {
+			// The room list rebuilds whenever any output or the selection changes; redraw only new outputs.
+			if (next === drawn) return;
+			drawn = next;
 			canvas.width = next.width;
 			canvas.height = next.height;
 			drawProcessedImage(canvas.getContext('2d')!, next);
