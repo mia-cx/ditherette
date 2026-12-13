@@ -145,7 +145,8 @@ function longestSuffix(positions: ReadonlyMap<string, GroupPoint>, stem: string)
 /**
  * The position for each image in `paths`. A path takes the longest key it ends with. A path shorter
  * than its key, as when one side's folder opens on its own (`a/1.png` for `city/a/1`), takes the key
- * under the one prefix that matches the most such paths, so the folder stays in one chapter.
+ * under the one prefix that matches the most such paths, so the folder stays in one chapter. When
+ * prefixes tie, the folder is ambiguous and those paths stay unmatched; its parent folder resolves it.
  */
 export function positionsFor(positions: ReadonlyMap<string, GroupPoint>, paths: readonly string[]) {
 	const stems = paths.map((path) => path.replace(IMAGE_EXTENSION, ''));
@@ -159,10 +160,8 @@ export function positionsFor(positions: ReadonlyMap<string, GroupPoint>, paths: 
 			prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
 		}
 	}
-	const prefix = [...prefixes].reduce<[string, number] | undefined>(
-		(best, entry) => (best && best[1] >= entry[1] ? best : entry),
-		undefined
-	)?.[0];
+	const [first, second] = [...prefixes].sort((left, right) => right[1] - left[1]);
+	const prefix = first && first[1] !== second?.[1] ? first[0] : undefined;
 	return stems.map(
 		(stem, index) =>
 			direct[index] ?? (prefix === undefined ? undefined : positions.get(prefix + stem))

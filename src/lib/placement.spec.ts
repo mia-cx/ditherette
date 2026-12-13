@@ -73,6 +73,8 @@ describe('positions', () => {
 			{ group: 'city/a', x: 0, y: 0 },
 			{ group: 'city/a', x: 240, y: -184 }
 		]);
+		// `a/1` alone fits City and Site equally, so it stays unplaced rather than guess.
+		expect(positionsFor(positions, ['a/1.png'])).toEqual([undefined]);
 	});
 
 	it('reads the standard form', () => {
