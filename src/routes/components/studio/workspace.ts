@@ -12,7 +12,8 @@ export const WINDOWS = [
 	{ id: 'dither', title: 'Dither' },
 	{ id: 'color-space', title: 'Colour space' },
 	{ id: 'palette', title: 'Palette' },
-	{ id: 'scopes', title: 'Scopes' }
+	{ id: 'scopes', title: 'Scopes' },
+	{ id: 'batch', title: 'Batch' }
 ] as const;
 export type WindowId = (typeof WINDOWS)[number]['id'];
 
@@ -139,17 +140,32 @@ export function showWindow(id: WindowId) {
 	else toggleWindow(id);
 }
 
+/**
+ * Where a window opens: tabbed with another, or, for Batch, in its own column beside the preview,
+ * since browsing images means watching the preview change.
+ */
+function openPosition(api: DockviewApi, id: WindowId) {
+	if (id === 'batch') {
+		const effects = api.getPanel('effects');
+		if (effects) return { position: { referencePanel: effects, direction: 'below' as const } };
+		const preview = api.getPanel('preview');
+		if (preview)
+			return {
+				position: { referencePanel: preview, direction: 'right' as const },
+				initialWidth: columnWidth(api, EFFECTS_WIDTH)
+			};
+	}
+	const anchor = api.panels.find((panel) => !panel.id.startsWith(EFFECT_PREFIX));
+	return anchor ? { position: { referencePanel: anchor, direction: 'within' as const } } : {};
+}
+
 /** Open a closed window where the default layout puts it, or close an open one. */
 export function toggleWindow(id: WindowId) {
 	const api = studioApi.get();
 	if (!api) return;
 	const open = api.getPanel(id);
 	if (open) return api.removePanel(open);
-	const anchor = api.panels.find((panel) => !panel.id.startsWith(EFFECT_PREFIX));
-	api.addPanel({
-		...windowOptions(id),
-		...(anchor ? { position: { referencePanel: anchor, direction: 'within' } } : {})
-	});
+	api.addPanel({ ...windowOptions(id), ...openPosition(api, id) });
 }
 
 /** Show a layer's window, as a tab of an open effect window, or floating in the middle of the dock. */

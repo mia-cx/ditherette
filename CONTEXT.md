@@ -23,5 +23,13 @@ _Avoid_: Recolour (the package's effect name), recolouring
 Curves on an effect step whose output is that step's strength per pixel, such as "only the shadows" or "only the reds".
 _Avoid_: Range mask, amounts
 
+**Batch**:
+A folder of images converted together. Its **defaults** are the settings every image follows; an image with **own settings** keeps only the settings it changes from them.
+_Avoid_: Project, queue
+
+**Position group**:
+Batch images whose positions share one coordinate space, such as one Celeste chapter side. One **anchor**, an image placed on the Wplace canvas, places the whole group.
+_Avoid_: Layer, map
+
 **Range input**:
 The channel a mask curve reads, from any colour model: lightness, hue, chroma, or an opponent axis such as Oklab a.

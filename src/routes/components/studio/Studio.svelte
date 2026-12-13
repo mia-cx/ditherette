@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { hasImage } from '$lib/stores/app';
 	import { effectLayers } from '$lib/stores/effects';
+	import BatchPanel from '../BatchPanel.svelte';
 	import ColorSpacePanel from '../ColorSpacePanel.svelte';
 	import ComparisonPreview from '../ComparisonPreview.svelte';
 	import DitherPanel from '../DitherPanel.svelte';
@@ -43,6 +44,7 @@
 		'color-space': colorSpace,
 		palette,
 		scopes,
+		batch,
 		[EFFECT_COMPONENT]: effect
 	}}
 	{empty}
@@ -75,6 +77,10 @@
 
 {#snippet scopes()}
 	<ScopesPanel />
+{/snippet}
+
+{#snippet batch()}
+	<BatchPanel />
 {/snippet}
 
 {#snippet effect(params: Readonly<Record<string, string>>)}
