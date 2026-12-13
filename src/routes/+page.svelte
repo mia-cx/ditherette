@@ -29,8 +29,9 @@
 		uiSettings
 	} from '$lib/stores/app';
 	import { effectLayers } from '$lib/stores/effects';
-	import { batch, closeBatch, openBatch, startBatch } from '$lib/stores/batch';
+	import { batch, closeBatch, openBatch, startBatch, viewedGroup } from '$lib/stores/batch';
 	import BatchPanel from './components/BatchPanel.svelte';
+	import GroupPreview from './components/GroupPreview.svelte';
 	import { showWindow } from './components/studio/workspace';
 	import { startSettingsHistory } from '$lib/stores/history';
 	import PipelinePanel from './components/effects/PipelinePanel.svelte';
@@ -197,13 +198,17 @@
 			<Studio onChooseImage={chooseImage} onSelectFile={(file) => void loadImageFile(file)} />
 		{:else}
 			<div class="flex flex-1 flex-col gap-4">
-				<ComparisonPreview
-					defaultMode="ab-reveal"
-					hasImage={$hasImage}
-					minHeightClass="min-h-[320px] md:min-h-[420px]"
-					onChooseImage={chooseImage}
-					onSelectFile={(file) => void loadImageFile(file)}
-				/>
+				{#if $viewedGroup !== undefined}
+					<GroupPreview />
+				{:else}
+					<ComparisonPreview
+						defaultMode="ab-reveal"
+						hasImage={$hasImage}
+						minHeightClass="min-h-[320px] md:min-h-[420px]"
+						onChooseImage={chooseImage}
+						onSelectFile={(file) => void loadImageFile(file)}
+					/>
+				{/if}
 				{@render stackedControls()}
 			</div>
 		{/if}

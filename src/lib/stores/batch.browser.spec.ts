@@ -7,15 +7,18 @@ import {
 	updateOutputSettings
 } from './app';
 import { wplaceFile } from '$lib/placement';
+import type { ProcessedImage } from '$lib/processing/types';
 import {
 	anchorSelected,
 	batch,
+	batchOutputs,
 	canvasOrigin,
 	closeBatch,
 	loadPositions,
 	openBatch,
 	selectBatchItem,
 	setOwnSettings,
+	staleOutputs,
 	startBatch
 } from './batch';
 import { effectLayers } from './effects';
@@ -93,6 +96,32 @@ it('shares edits across following images and keeps own settings to their image',
 
 	setOwnSettings(false);
 	expect(ditherSettings.get().algorithm).toBe('none');
+});
+
+it('marks out of date only the kept outputs an edit reaches', async () => {
+	await openBatch([await png('rooms/1.png'), await png('rooms/2.png'), await png('rooms/3.png')]);
+	const [first, second, third] = batch.get()!.items;
+	await selectBatchItem(third!.id);
+	setOwnSettings(true);
+	await selectBatchItem(first!.id);
+	const kept = { width: 4, height: 2 } as ProcessedImage;
+	const keepAll = () => {
+		batchOutputs.set(new Map([first!, second!, third!].map((item) => [item.id, kept])));
+		staleOutputs.set(new Set());
+	};
+
+	// A defaults edit reaches every image, including what an image with its own settings inherits.
+	keepAll();
+	updateDitherSettings({ strength: 30 });
+	expect(staleOutputs.get()).toEqual(new Set([first!.id, second!.id, third!.id]));
+
+	// An edit on an image with its own settings reaches only that image.
+	await selectBatchItem(third!.id);
+	keepAll();
+	updateDitherSettings({ strength: 70 });
+	expect(staleOutputs.get()).toEqual(new Set([third!.id]));
+	// Outputs stay for the group view to show while they re-render.
+	expect(batchOutputs.get().size).toBe(3);
 });
 
 it('opens only the images it can read and keeps the open folder when the first fails', async () => {
