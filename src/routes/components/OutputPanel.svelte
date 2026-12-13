@@ -88,9 +88,13 @@
 		return { width: safeWidth, height: Math.max(1, Math.round(safeWidth / aspect)) };
 	}
 
+	/**
+	 * Keep a scale within the output limits for the source. Until the source loads there is nothing
+	 * to measure against, so the saved scale stays; measuring the output instead would shrink it.
+	 */
 	function clampScale(value: number) {
-		const base = baseDimensions ?? { width, height };
-		return clampOutputScale(value, base.width, base.height);
+		if (!baseDimensions) return value;
+		return clampOutputScale(value, baseDimensions.width, baseDimensions.height);
 	}
 
 	function dimensionsForScale(value: number) {
