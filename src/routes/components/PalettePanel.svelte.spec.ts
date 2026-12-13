@@ -109,6 +109,21 @@ async function expectAnyInside(locator: Locator, what: string) {
 	expect(inside, what).toBe(true);
 }
 
+it('scrolls only its own list in a narrow panel, never the panel around it', async () => {
+	// Studio wraps each window in a scroller; hidden row labels once stretched it past the table.
+	const host = document.createElement('div');
+	host.style.cssText = 'width: 358px; height: 400px; overflow: auto';
+	document.body.appendChild(host);
+	try {
+		const { container } = render(PalettePanel, { fillHeight: true }, { baseElement: host });
+		container.style.height = '100%';
+		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
+		expect(host.scrollHeight).toBeLessThanOrEqual(host.clientHeight);
+	} finally {
+		host.remove();
+	}
+});
+
 it.each([276, 358, 376, 600])(
 	'keeps counts, tag buttons and row controls reachable at %ipx',
 	async (width) => {

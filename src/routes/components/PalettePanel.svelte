@@ -651,7 +651,8 @@
 
 <section class={fillHeight ? 'flex h-full flex-col' : 'flex flex-col'} aria-label="Palette editor">
 	<ScrollArea class="min-h-0 flex-1">
-		<div class="flex min-h-full flex-col gap-2">
+		<!-- Relative so visually hidden labels scroll inside the list instead of stretching the page. -->
+		<div class="relative flex min-h-full flex-col gap-2">
 			<PaletteToolbar
 				{hideHeading}
 				bind:preset
