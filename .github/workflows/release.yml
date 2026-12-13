@@ -126,7 +126,6 @@ jobs:
     needs: version
     if: >-
       needs.version.outputs.release == 'true' &&
-      needs.version.outputs.npm == 'true' &&
       (needs.version.outputs.validated != 'true' || inputs.override_v1_release_holds || inputs.retry_release_commit != '')
     uses: ./.github/workflows/release-validation.yml
     with:
@@ -146,3 +145,16 @@ jobs:
     permissions:
       contents: write
       id-token: write
+
+  production:
+    name: Deploy production
+    needs: [version, checks]
+    # Every merged release ships the website; npm retries never redeploy an older release.
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.version.outputs.release == 'true' &&
+      (needs.checks.result == 'success' || needs.checks.result == 'skipped')
+    uses: ./.github/workflows/website-deploy.yml
+    with:
+      environment: production
+      sha: ${{ needs.version.outputs.sha }}
+    secrets: inherit

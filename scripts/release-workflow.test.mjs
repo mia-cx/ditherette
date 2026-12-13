@@ -498,27 +498,20 @@ fs.writeFileSync(process.env.RELEASE_RECORD, JSON.stringify({ args, notes: fs.re
 	});
 }
 
-test('main delivery requires successful CI and exact-commit conformance before production', async (t) => {
+test('green main commits deploy staging; PRs, forks and other branches cannot', async (t) => {
 	const source = await workflow('ci');
-	const validation = jobSource(source, 'production_validation');
-	const delivery = jobSource(source, 'website');
-	assert.match(validation, /needs: result\n/);
-	assert.match(validation, /uses: \.\/\.github\/workflows\/release-validation\.yml\n/);
-	assert.match(validation, /sha: \$\{\{ github\.sha \}\}/);
-	assert.match(delivery, /needs: \[result, production_validation\]/);
-	assert.match(delivery, /ref: \$\{\{ github\.sha \}\}/);
-	assert.match(delivery, /environment: production\n/);
-	assert.match(delivery, /group: ditherette-website\n\s+cancel-in-progress: false/);
-	assert.doesNotMatch(await workflow('release'), /wrangler (deploy|d1)|environment: production/);
+	const delivery = jobSource(source, 'staging');
+	assert.match(delivery, /needs: result\n/);
+	assert.match(delivery, /uses: \.\/\.github\/workflows\/website-deploy\.yml\n/);
+	assert.match(delivery, /environment: staging\n/);
+	assert.match(delivery, /sha: \$\{\{ github\.sha \}\}/);
+	assert.doesNotMatch(source, /production/);
 	const github = {
 		repository: 'mia-cx/ditherette',
 		ref: 'refs/heads/main',
 		event_name: 'push'
 	};
-	const needs = {
-		result: { result: 'success' },
-		production_validation: { result: 'success' }
-	};
+	const needs = { result: { result: 'success' } };
 	for (const [label, context, allowed] of [
 		['ordinary main push', { github, needs }, true],
 		[
@@ -534,62 +527,72 @@ test('main delivery requires successful CI and exact-commit conformance before p
 		],
 		['fork', { github: { ...github, repository: 'fork/ditherette' }, needs }, false],
 		['branch dispatch', { github: { ...github, ref: 'refs/heads/untrusted' }, needs }, false],
-		...['failure', 'cancelled', 'skipped'].flatMap((result) => [
-			[`CI ${result}`, { github, needs: { ...needs, result: { result } } }, false],
-			[
-				`conformance ${result}`,
-				{ github, needs: { ...needs, production_validation: { result } } },
-				false
-			]
+		...['failure', 'cancelled', 'skipped'].map((result) => [
+			`CI ${result}`,
+			{ github, needs: { result: { result } } },
+			false
 		])
 	]) {
-		await t.test(label, () => {
-			assert.equal(jobAllowed(source, 'website', context), allowed);
-			const validate = jobAllowed(source, 'production_validation', context);
-			assert.equal(
-				validate,
-				context.needs.result.result === 'success' &&
-					['push', 'workflow_dispatch'].includes(context.github.event_name) &&
-					context.github.repository === github.repository &&
-					context.github.ref === github.ref
-			);
-		});
+		await t.test(label, () => assert.equal(jobAllowed(source, 'staging', context), allowed));
 	}
 });
 
-test('production jobs survive skipped ancestors but still reject cancellation and failed validation', async () => {
+test('staging survives skipped ancestors but still rejects cancellation', async () => {
 	const source = await workflow('ci');
 	const context = {
-		github: {
-			repository: 'mia-cx/ditherette',
-			ref: 'refs/heads/main',
-			event_name: 'push'
-		},
-		needs: {
-			result: { result: 'success' },
-			production_validation: { result: 'success' }
-		}
+		github: { repository: 'mia-cx/ditherette', ref: 'refs/heads/main', event_name: 'push' },
+		needs: { result: { result: 'success' } }
 	};
 	// Run38641062557 passed its aggregate after Changeset, Web and Engine intentionally skipped.
 	const ancestors = ['success', 'success', 'skipped', 'success', 'skipped', 'skipped', 'success'];
-	for (const job of ['production_validation', 'website']) {
-		for (const event_name of ['push', 'workflow_dispatch']) {
-			const current = { ...context, github: { ...context.github, event_name } };
-			assert.equal(jobAllowed(source, job, current, ancestors), true, `${job}: ${event_name}`);
-			assert.equal(jobAllowed(source, job, current, [...ancestors, 'cancelled']), false);
-			for (const result of ['failure', 'cancelled', 'skipped']) {
-				const rejected = { ...current, needs: { ...current.needs, result: { result } } };
-				assert.equal(jobAllowed(source, job, rejected, ancestors), false);
-			}
-		}
+	assert.equal(jobAllowed(source, 'staging', context, ancestors), true);
+	assert.equal(jobAllowed(source, 'staging', context, [...ancestors, 'cancelled']), false);
+});
+
+test('each validated release merge deploys production; retries and failed validation do not', async (t) => {
+	const source = await workflow('release');
+	const delivery = jobSource(source, 'production');
+	assert.match(delivery, /needs: \[version, checks\]/);
+	assert.match(delivery, /uses: \.\/\.github\/workflows\/website-deploy\.yml\n/);
+	assert.match(delivery, /environment: production\n/);
+	assert.match(delivery, /sha: \$\{\{ needs\.version\.outputs\.sha \}\}/);
+	const github = { event_name: 'push' };
+	const release = (outputs) => ({ release: 'true', npm: 'false', validated: 'false', ...outputs });
+	const needs = (outputs, checks = 'success') => ({
+		version: { outputs: release(outputs) },
+		checks: { result: checks }
+	});
+	const inputs = { retry_release_commit: '', override_v1_release_holds: false };
+	for (const [label, context, allowed] of [
+		['release merge', { github, needs: needs({}), inputs }, true],
+		[
+			'release reusing PR validation',
+			{ github, needs: needs({ validated: 'true' }, 'skipped'), inputs },
+			true
+		],
+		['ordinary push', { github, needs: needs({ release: 'false' }, 'skipped'), inputs }, false],
+		[
+			'npm retry',
+			{
+				github: { event_name: 'workflow_dispatch' },
+				needs: needs({}),
+				inputs: { ...inputs, retry_release_commit: 'a'.repeat(40) }
+			},
+			false
+		],
+		...['failure', 'cancelled'].map((result) => [
+			`validation ${result}`,
+			{ github, needs: needs({}, result), inputs },
+			false
+		])
+	]) {
+		await t.test(label, () => assert.equal(jobAllowed(source, 'production', context), allowed));
 	}
-	for (const result of ['failure', 'cancelled', 'skipped']) {
-		const rejected = {
-			...context,
-			needs: { ...context.needs, production_validation: { result } }
-		};
-		assert.equal(jobAllowed(source, 'website', rejected, ancestors), false);
-	}
+	// A website-only release still validates its tree before production.
+	assert.equal(
+		jobAllowed(source, 'checks', { needs: { version: { outputs: release({}) } }, inputs }),
+		true
+	);
 });
 
 test('validation callers at the same commit cannot cancel each other; PR heads still supersede', async () => {
@@ -613,11 +616,9 @@ test('validation callers at the same commit cannot cancel each other; PR heads s
 	assert.notEqual(key('Release validation', sha, 123), key('Release validation', sha, 124));
 });
 
-test('website shell deploys ordinary main, rejects older queued commits and stops on migration errors', async (t) => {
+test('staging shell deploys current main, rejects older queued commits and stops on migration errors', async (t) => {
 	const { root, git } = await fixture(t);
-	const source = await workflow('ci');
-	const reject = runStep(source, 'Reject superseded website commits');
-	const deliver = runStep(source, 'Deliver the current website commit');
+	const deliver = runStep(await workflow('website-deploy'), 'Deliver the current website commit');
 	const origin = join(root, 'temporary/origin.git');
 	execFileSync('git', ['init', '--bare', origin]);
 	git('remote', 'add', 'origin', origin);
@@ -639,30 +640,30 @@ if (args.includes('migrations') && process.env.FAIL_MIGRATION === 'true') proces
 	const env = {
 		...process.env,
 		PATH: `${bin}:${process.env.PATH}`,
-		GITHUB_SHA: sha,
+		WEBSITE_ENV: 'staging',
+		WEBSITE_SHA: sha,
 		CLOUDFLARE_API_TOKEN: 'fixture-token',
 		DELIVERY_RECORD: record
 	};
-	const run = (script, overrides = {}) =>
-		spawnSync('bash', ['-euo', 'pipefail', '-c', script], {
+	const run = (overrides = {}) =>
+		spawnSync('bash', ['-euo', 'pipefail', '-c', deliver], {
 			cwd: root,
 			encoding: 'utf8',
 			env: { ...env, ...overrides }
 		});
-	assert.equal(run(reject).status, 0);
-	const ordinary = run(deliver);
+	const ordinary = run();
 	assert.equal(ordinary.status, 0, ordinary.stdout + ordinary.stderr);
 	assert.deepEqual((await readFile(record, 'utf8')).trim().split('\n').map(JSON.parse), [
-		['exec', 'wrangler', 'd1', 'migrations', 'apply', 'EVENTS', '--remote', '--env', 'production'],
-		['exec', 'wrangler', 'deploy', '--env', 'production']
+		['exec', 'wrangler', 'd1', 'migrations', 'apply', 'EVENTS', '--remote', '--env', 'staging'],
+		['exec', 'wrangler', 'deploy', '--env', 'staging']
 	]);
 	await writeFile(record, '');
-	const failed = run(deliver, { FAIL_MIGRATION: 'true' });
+	const failed = run({ FAIL_MIGRATION: 'true' });
 	assert.equal(failed.status, 1, failed.stdout + failed.stderr);
 	assert.equal((await readFile(record, 'utf8')).trim().split('\n').length, 1);
 	await writeFile(record, '');
-	assert.equal(run(deliver, { CLOUDFLARE_API_TOKEN: '' }).status, 1);
-	assert.equal(run(deliver, { GITHUB_SHA: 'a'.repeat(40) }).status, 1);
+	assert.equal(run({ CLOUDFLARE_API_TOKEN: '' }).status, 1);
+	assert.equal(run({ WEBSITE_SHA: 'a'.repeat(40) }).status, 1);
 	assert.equal(await readFile(record, 'utf8'), '');
 	// The version need not change for a newer main commit to supersede a queued build.
 	await writeFile(join(root, 'ordinary-change.txt'), 'newer website\n');
@@ -671,17 +672,80 @@ if (args.includes('migrations') && process.env.FAIL_MIGRATION === 'true') proces
 	const latest = git('rev-parse', 'HEAD');
 	git('push', 'origin', 'HEAD:main');
 	git('checkout', '--detach', sha);
-	// The first check caught a stale queued candidate. The second also catches a push during its build.
-	for (const script of [reject, deliver]) {
-		const stale = run(script);
-		assert.equal(stale.status, 1, stale.stdout + stale.stderr);
-		assert.match(stale.stdout, /superseded/);
-	}
+	const stale = run();
+	assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+	assert.match(stale.stdout, /superseded/);
 	assert.equal(await readFile(record, 'utf8'), '', 'stale commits must not migrate or deploy');
 	git('checkout', '--detach', latest);
-	assert.equal(run(deliver, { GITHUB_SHA: latest }).status, 0);
+	assert.equal(run({ WEBSITE_SHA: latest }).status, 0);
 	git('remote', 'remove', 'origin');
 	await writeFile(record, '');
-	assert.notEqual(run(deliver, { GITHUB_SHA: latest }).status, 0);
+	assert.notEqual(run({ WEBSITE_SHA: latest }).status, 0);
 	assert.equal(await readFile(record, 'utf8'), '', 'a failed freshness fetch must stop delivery');
+});
+
+test('production shell deploys a release after later main commits but not after a newer release', async (t) => {
+	const { root, git } = await fixture(t);
+	const deliver = runStep(await workflow('website-deploy'), 'Deliver the current website commit');
+	// Run the real freshness check from release-plan.mjs against the fixture's manifests.
+	for (const path of [
+		'scripts/release-plan.mjs',
+		'packages/ditherette/scripts/release-contract.mjs'
+	]) {
+		await mkdir(join(root, dirname(path)), { recursive: true });
+		await cp(fileURLToPath(new URL(`../${path}`, import.meta.url)), join(root, path));
+	}
+	const release = async (web, npm) => {
+		await writeFile(join(root, 'package.json'), JSON.stringify({ version: web }));
+		await writeFile(
+			join(root, 'packages/ditherette/package.json'),
+			JSON.stringify({ version: npm })
+		);
+		git('add', '.');
+		git('commit', '-m', `release ${web}`);
+		git('push', 'origin', 'HEAD:main');
+		return git('rev-parse', 'HEAD');
+	};
+	const origin = join(root, 'temporary/origin.git');
+	execFileSync('git', ['init', '--bare', origin]);
+	git('remote', 'add', 'origin', origin);
+	const first = await release('1.1.0', '1.0.0');
+	await writeFile(join(root, 'ordinary-change.txt'), 'unreleased\n');
+	git('add', '.');
+	git('commit', '-m', 'ordinary main change');
+	git('push', 'origin', 'HEAD:main');
+	const bin = join(root, 'temporary/bin');
+	await mkdir(bin);
+	const record = join(root, 'temporary/deliveries');
+	await writeFile(join(bin, 'pnpm'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DELIVERY_RECORD"\n`, {
+		mode: 0o755
+	});
+	const run = (sha) => {
+		git('checkout', '--quiet', '--detach', sha);
+		return spawnSync('bash', ['-euo', 'pipefail', '-c', deliver], {
+			cwd: root,
+			encoding: 'utf8',
+			env: {
+				...process.env,
+				PATH: `${bin}:${process.env.PATH}`,
+				WEBSITE_ENV: 'production',
+				WEBSITE_SHA: sha,
+				CLOUDFLARE_API_TOKEN: 'fixture-token',
+				DELIVERY_RECORD: record
+			}
+		});
+	};
+	const shipped = run(first);
+	assert.equal(shipped.status, 0, shipped.stdout + shipped.stderr);
+	assert.deepEqual((await readFile(record, 'utf8')).trim().split('\n'), [
+		'exec wrangler d1 migrations apply EVENTS --remote --env production',
+		'exec wrangler deploy --env production'
+	]);
+	await writeFile(record, '');
+	git('checkout', '--quiet', 'main');
+	await release('1.1.0', '1.1.0');
+	const superseded = run(first);
+	assert.equal(superseded.status, 1, superseded.stdout + superseded.stderr);
+	assert.match(superseded.stderr, /A newer release exists on main/);
+	assert.equal(await readFile(record, 'utf8'), '', 'an older release must not replace a newer one');
 });
