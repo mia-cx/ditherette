@@ -20,6 +20,7 @@ import {
 	outputSettings,
 	processedImage,
 	processingError,
+	selectedPalette,
 	sourceMeta,
 	updateOutputSettings
 } from './app';
@@ -95,6 +96,12 @@ export const selectedBatchItem = computed(batch, (current) =>
 	current?.items.find((item) => item.id === current.selected)
 );
 export const batchExport = atom<{ done: number; total: number } | undefined>();
+/** Each image's latest finished output, for the group view. Edits drop the outputs they change. */
+export const batchOutputs = atom<ReadonlyMap<string, ProcessedImage>>(new Map());
+/** The position group Preview shows in place of a single image. */
+export const viewedGroup = atom<string | undefined>();
+/** Progress while the group view renders the images it has no output for. */
+export const groupRender = atom<{ done: number; total: number } | undefined>();
 
 /** The item whose settings the editor shows; edits route to it only while this matches. */
 let loadedId: string | undefined;
@@ -103,6 +110,10 @@ let applying = false;
 let selectGeneration = 0;
 /** The running export; closing or replacing the folder stops it before it can download. */
 let activeExport: AbortController | undefined;
+/** The running group render. */
+let activeGroupRender: AbortController | undefined;
+/** Stops a group render without reloading the selected image, because something else takes over. */
+const HANDED_OVER = Symbol('handed over');
 
 const same = (left: unknown, right: unknown) =>
 	left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -187,7 +198,19 @@ function recordEdit() {
 				}
 			: candidate
 	);
+	const defaultsMoved = !item.overrides && !same(settings, current.defaults);
 	batch.set({ ...current, items, defaults: item.overrides ? current.defaults : settings });
+	forgetOutputs(
+		defaultsMoved
+			? current.items.filter((candidate) => candidate === item || !candidate.overrides)
+			: [item]
+	);
+}
+
+/** Drop the kept outputs of `items`, now that their settings changed. */
+function forgetOutputs(items: readonly BatchItem[]) {
+	const outputs = new Map(batchOutputs.get());
+	if (items.map((item) => outputs.delete(item.id)).some(Boolean)) batchOutputs.set(outputs);
 }
 
 /** The output size `scale` gives the source on screen, or its `crop`, as the Dimensions panel sizes it. */
@@ -297,6 +320,8 @@ export async function openBatch(files: readonly File[]) {
 	};
 	const shown = await show(items[0]!, images[0]!.file, () => {
 		activeExport?.abort(new Error('Another folder opened.'));
+		leaveGroup();
+		batchOutputs.set(new Map());
 		batchFiles.set(blobs);
 		batch.set(opened);
 		return opened;
@@ -393,12 +418,67 @@ function dataUrl(blob: Blob) {
 /** Close the batch. The editor keeps the image it shows, as a single image. */
 export async function closeBatch() {
 	activeExport?.abort(new Error('The folder closed.'));
+	leaveGroup();
 	selectGeneration++;
 	loadedId = undefined;
 	applying = false;
 	batch.set(null);
 	batchFiles.set(new Map());
+	batchOutputs.set(new Map());
 	await clearBatchFiles();
+}
+
+/** Stop rendering the viewed group; the editor goes back to the selected image unless `reason` hands it over. */
+export function stopGroupRender(reason: unknown = new Error('Stopped.')) {
+	activeGroupRender?.abort(reason);
+}
+
+/** Go back from the group view to the selected image. */
+export function leaveGroup() {
+	stopGroupRender(HANDED_OVER);
+	viewedGroup.set(undefined);
+}
+
+/**
+ * Show `group` in Preview, then render each of its images that has no output yet. Each passes
+ * through the editor as in export, without changing the selection, which the editor shows again
+ * once rendering ends.
+ */
+export async function viewGroup(group: string) {
+	stopGroupRender(HANDED_OVER);
+	viewedGroup.set(group);
+	const current = batch.get();
+	if (!current || activeExport) return;
+	const outputs = batchOutputs.get();
+	const missing = current.items.filter(
+		(item) => item.position?.group === group && !outputs.has(item.id)
+	);
+	const controller = new AbortController();
+	activeGroupRender = controller;
+	groupRender.set(missing.length ? { done: 0, total: missing.length } : undefined);
+	try {
+		for (const [index, item] of missing.entries()) {
+			if (controller.signal.aborted) break;
+			const file = batchFiles.get().get(item.id);
+			try {
+				// Committing the batch unchanged keeps the selection, so edits made meanwhile aren't routed here.
+				if (file && (await show(item, file, () => batch.get()!)))
+					await settledOutput(controller.signal);
+			} catch {
+				// A room that fails to render stays blank; the rest still render.
+				if (controller.signal.aborted) break;
+			}
+			groupRender.set({ done: index + 1, total: missing.length });
+		}
+	} finally {
+		if (activeGroupRender === controller) {
+			activeGroupRender = undefined;
+			groupRender.set(undefined);
+		}
+		const selected = batch.get()?.selected;
+		if (controller.signal.reason !== HANDED_OVER && selected && loadedId !== selected)
+			await selectBatchItem(selected);
+	}
 }
 
 /** The output for the settings now on screen, once processing reaches it. */
@@ -434,6 +514,7 @@ export async function exportBatch(signal: AbortSignal) {
 	const current = batch.get();
 	if (!current) return { failed: [], unplaced: [] };
 	const returnTo = current.selected;
+	stopGroupRender(HANDED_OVER);
 	const controller = new AbortController();
 	activeExport = controller;
 	const stop = AbortSignal.any([signal, controller.signal]);
@@ -497,6 +578,16 @@ export async function exportBatch(signal: AbortSignal) {
 export function startBatch() {
 	const stops = [outputSettings, ditherSettings, colorSpace, effectLayers].map((store) =>
 		store.listen(recordEdit)
+	);
+	stops.push(
+		// Keep each finished output for the group view.
+		exportable.subscribe((ready) => {
+			const image = processedImage.get();
+			if (ready && image && loadedId)
+				batchOutputs.set(new Map(batchOutputs.get()).set(loadedId, image));
+		}),
+		// The palette is editor-wide, so a change dates every output.
+		selectedPalette.listen(() => batchOutputs.set(new Map()))
 	);
 	const saved = batch.get();
 	if (saved)

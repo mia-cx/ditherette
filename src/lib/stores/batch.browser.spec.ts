@@ -7,9 +7,11 @@ import {
 	updateOutputSettings
 } from './app';
 import { wplaceFile } from '$lib/placement';
+import type { ProcessedImage } from '$lib/processing/types';
 import {
 	anchorSelected,
 	batch,
+	batchOutputs,
 	canvasOrigin,
 	closeBatch,
 	loadPositions,
@@ -93,6 +95,28 @@ it('shares edits across following images and keeps own settings to their image',
 
 	setOwnSettings(false);
 	expect(ditherSettings.get().algorithm).toBe('none');
+});
+
+it('drops the kept outputs an edit changes and keeps the rest for the group view', async () => {
+	await openBatch([await png('rooms/1.png'), await png('rooms/2.png'), await png('rooms/3.png')]);
+	const [first, second, third] = batch.get()!.items;
+	await selectBatchItem(third!.id);
+	setOwnSettings(true);
+	await selectBatchItem(first!.id);
+	const kept = { width: 4, height: 2 } as ProcessedImage;
+	const keepAll = () =>
+		batchOutputs.set(new Map([first!, second!, third!].map((item) => [item.id, kept])));
+
+	// A defaults edit dates every image that follows them, but not one with its own settings.
+	keepAll();
+	updateDitherSettings({ strength: 30 });
+	expect([...batchOutputs.get().keys()]).toEqual([third!.id]);
+
+	// An edit on an image with its own settings dates only that image.
+	await selectBatchItem(third!.id);
+	keepAll();
+	updateDitherSettings({ strength: 70 });
+	expect([...batchOutputs.get().keys()]).toEqual([first!.id, second!.id]);
 });
 
 it('opens only the images it can read and keeps the open folder when the first fails', async () => {

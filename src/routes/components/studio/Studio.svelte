@@ -3,10 +3,12 @@
 	import Dock from '$lib/components/dock/Dock.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { hasImage } from '$lib/stores/app';
+	import { viewedGroup } from '$lib/stores/batch';
 	import { effectLayers } from '$lib/stores/effects';
 	import BatchPanel from '../BatchPanel.svelte';
 	import ColorSpacePanel from '../ColorSpacePanel.svelte';
 	import ComparisonPreview from '../ComparisonPreview.svelte';
+	import GroupPreview from '../GroupPreview.svelte';
 	import DitherPanel from '../DitherPanel.svelte';
 	import OutputPanel from '../OutputPanel.svelte';
 	import PalettePanel from '../PalettePanel.svelte';
@@ -52,7 +54,16 @@
 />
 
 {#snippet preview()}
-	<ComparisonPreview hasImage={$hasImage} minHeightClass="h-full" {onChooseImage} {onSelectFile} />
+	{#if $viewedGroup !== undefined}
+		<GroupPreview minHeightClass="h-full" />
+	{:else}
+		<ComparisonPreview
+			hasImage={$hasImage}
+			minHeightClass="h-full"
+			{onChooseImage}
+			{onSelectFile}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet effects()}

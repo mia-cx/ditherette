@@ -11,13 +11,18 @@
 		closeBatch,
 		exportBatch,
 		hasOwnScale,
+		leaveGroup,
 		loadPositions,
 		selectBatchItem,
 		selectedBatchItem,
-		setOwnSettings
+		setOwnSettings,
+		viewGroup,
+		viewedGroup,
+		type BatchItem
 	} from '$lib/stores/batch';
 	import { tileCoords } from '$lib/placement';
 	import DownloadIcon from 'phosphor-svelte/lib/DownloadSimple';
+	import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFour';
 	import XIcon from 'phosphor-svelte/lib/X';
 
 	let exporting = $state<AbortController>();
@@ -80,8 +85,20 @@
 		}
 	}
 
+	/** Images by position group, in folder order, with images that have no position last. */
+	const groups = $derived.by(() => {
+		const items = $batch?.items ?? [];
+		const names = [...new Set(items.map((item) => item.position?.group))].sort(
+			(left, right) => Number(left === undefined) - Number(right === undefined)
+		);
+		return names.map(
+			(group) => [group, items.filter((item) => item.position?.group === group)] as const
+		);
+	});
+
 	function select(id: string) {
 		message = undefined;
+		leaveGroup();
 		void selectBatchItem(id).catch((error: unknown) => {
 			message = error instanceof Error ? error.message : 'Could not open that image.';
 		});
@@ -204,36 +221,69 @@
 			{/if}
 		</div>
 
-		<ul class="min-h-0 flex-1 overflow-y-auto py-1" aria-label="Images">
-			{#each $batch.items as item (item.id)}
-				{@const selected = item.id === $batch.selected}
-				<li>
-					<button
-						type="button"
-						class="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-60 {selected
-							? 'bg-muted font-medium'
-							: ''}"
-						aria-current={selected ? 'true' : undefined}
-						disabled={Boolean(exporting)}
-						onclick={() => select(item.id)}
-					>
-						<img
-							src={thumbnails.get(item.id)}
-							alt=""
-							loading="lazy"
-							class="size-8 shrink-0 bg-muted object-contain [image-rendering:pixelated]"
-						/>
-						<span class="min-w-0 flex-1 truncate">{item.path.split('/').at(-1)}</span>
-						{#if item.overrides}
-							<span class="text-xs text-muted-foreground">Own</span>
-						{/if}
-					</button>
-				</li>
-			{/each}
-		</ul>
+		<div class="min-h-0 flex-1 overflow-y-auto py-1">
+			{#if groups.length === 1 && groups[0]![0] === undefined}
+				{@render list($batch.items, 'Images')}
+			{:else}
+				{#each groups as [group, items] (group ?? '')}
+					{#if group === undefined}
+						<p class="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+							No position · {items.length}
+						</p>
+					{:else}
+						{@const viewed = $viewedGroup === group}
+						<button
+							type="button"
+							class="flex w-full items-center gap-2 px-3 pt-2 pb-1 text-left text-xs font-medium hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60 {viewed
+								? 'text-foreground'
+								: 'text-muted-foreground'}"
+							aria-current={viewed ? 'true' : undefined}
+							aria-label="Show {group || 'positioned images'} together"
+							disabled={Boolean(exporting)}
+							onclick={() => void viewGroup(group)}
+						>
+							<SquaresFourIcon weight={viewed ? 'fill' : 'bold'} class="size-3.5 shrink-0" />
+							<span class="min-w-0 flex-1 truncate">{group || 'Positioned images'}</span>
+							<span class="tabular-nums">{items.length}</span>
+						</button>
+					{/if}
+					{@render list(items, group ?? 'No position')}
+				{/each}
+			{/if}
+		</div>
 	</div>
 {:else}
 	<p class="p-4 text-sm text-muted-foreground">
 		Open a folder to process every image in it with shared settings.
 	</p>
 {/if}
+
+{#snippet list(items: BatchItem[], label: string)}
+	<ul aria-label={label}>
+		{#each items as item (item.id)}
+			{@const selected = item.id === $batch?.selected && $viewedGroup === undefined}
+			<li>
+				<button
+					type="button"
+					class="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-60 {selected
+						? 'bg-muted font-medium'
+						: ''}"
+					aria-current={selected ? 'true' : undefined}
+					disabled={Boolean(exporting)}
+					onclick={() => select(item.id)}
+				>
+					<img
+						src={thumbnails.get(item.id)}
+						alt=""
+						loading="lazy"
+						class="size-8 shrink-0 bg-muted object-contain [image-rendering:pixelated]"
+					/>
+					<span class="min-w-0 flex-1 truncate">{item.path.split('/').at(-1)}</span>
+					{#if item.overrides}
+						<span class="text-xs text-muted-foreground">Own</span>
+					{/if}
+				</button>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
