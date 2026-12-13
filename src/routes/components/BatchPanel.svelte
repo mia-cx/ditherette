@@ -98,7 +98,7 @@
 
 	function select(id: string) {
 		message = undefined;
-		leaveGroup();
+		leaveGroup({ handOver: true });
 		void selectBatchItem(id).catch((error: unknown) => {
 			message = error instanceof Error ? error.message : 'Could not open that image.';
 		});
@@ -225,7 +225,8 @@
 			{#if groups.length === 1 && groups[0]![0] === undefined}
 				{@render list($batch.items, 'Images')}
 			{:else}
-				{#each groups as [group, items] (group ?? '')}
+				<!-- An unnamed group is '' and images without a position are undefined, so key by both. -->
+				{#each groups as [group, items] (group === undefined ? 'none' : `group:${group}`)}
 					{#if group === undefined}
 						<p class="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
 							No position · {items.length}

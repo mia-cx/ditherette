@@ -96,11 +96,13 @@ export const selectedBatchItem = computed(batch, (current) =>
 	current?.items.find((item) => item.id === current.selected)
 );
 export const batchExport = atom<{ done: number; total: number } | undefined>();
-/** Each image's latest finished output, for the group view. Edits drop the outputs they change. */
+/** Each image's latest finished output, for the group view. */
 export const batchOutputs = atom<ReadonlyMap<string, ProcessedImage>>(new Map());
+/** Images whose kept output predates an edit that reaches them; the group view still shows it, dimmed. */
+export const staleOutputs = atom<ReadonlySet<string>>(new Set());
 /** The position group Preview shows in place of a single image. */
 export const viewedGroup = atom<string | undefined>();
-/** Progress while the group view renders the images it has no output for. */
+/** Progress while the group view renders the images with no current output. */
 export const groupRender = atom<{ done: number; total: number } | undefined>();
 
 /** The item whose settings the editor shows; edits route to it only while this matches. */
@@ -200,17 +202,22 @@ function recordEdit() {
 	);
 	const defaultsMoved = !item.overrides && !same(settings, current.defaults);
 	batch.set({ ...current, items, defaults: item.overrides ? current.defaults : settings });
-	forgetOutputs(
-		defaultsMoved
-			? current.items.filter((candidate) => candidate === item || !candidate.overrides)
-			: [item]
-	);
+	// Defaults reach every image, including the settings an image with its own settings inherits.
+	dateOutputs(defaultsMoved ? current.items.map(({ id }) => id) : [item.id]);
 }
 
-/** Drop the kept outputs of `items`, now that their settings changed. */
-function forgetOutputs(items: readonly BatchItem[]) {
-	const outputs = new Map(batchOutputs.get());
-	if (items.map((item) => outputs.delete(item.id)).some(Boolean)) batchOutputs.set(outputs);
+/** Mark the kept outputs of `ids` out of date, now that their settings changed. */
+function dateOutputs(ids: Iterable<string>) {
+	const outputs = batchOutputs.get();
+	const stale = new Set(staleOutputs.get());
+	for (const id of ids) if (outputs.has(id)) stale.add(id);
+	if (stale.size !== staleOutputs.get().size) staleOutputs.set(stale);
+}
+
+/** Forget every kept output, as when the folder changes. */
+function clearOutputs() {
+	batchOutputs.set(new Map());
+	staleOutputs.set(new Set());
 }
 
 /** The output size `scale` gives the source on screen, or its `crop`, as the Dimensions panel sizes it. */
@@ -320,8 +327,8 @@ export async function openBatch(files: readonly File[]) {
 	};
 	const shown = await show(items[0]!, images[0]!.file, () => {
 		activeExport?.abort(new Error('Another folder opened.'));
-		leaveGroup();
-		batchOutputs.set(new Map());
+		leaveGroup({ handOver: true });
+		clearOutputs();
 		batchFiles.set(blobs);
 		batch.set(opened);
 		return opened;
@@ -418,13 +425,13 @@ function dataUrl(blob: Blob) {
 /** Close the batch. The editor keeps the image it shows, as a single image. */
 export async function closeBatch() {
 	activeExport?.abort(new Error('The folder closed.'));
-	leaveGroup();
+	leaveGroup({ handOver: true });
 	selectGeneration++;
 	loadedId = undefined;
 	applying = false;
 	batch.set(null);
 	batchFiles.set(new Map());
-	batchOutputs.set(new Map());
+	clearOutputs();
 	await clearBatchFiles();
 }
 
@@ -433,14 +440,19 @@ export function stopGroupRender(reason: unknown = new Error('Stopped.')) {
 	activeGroupRender?.abort(reason);
 }
 
-/** Go back from the group view to the selected image. */
-export function leaveGroup() {
-	stopGroupRender(HANDED_OVER);
+/**
+ * Go back from the group view to the selected image. Pass `handOver` when the caller loads an
+ * image of its own next, so the selected one doesn't reload over it.
+ */
+export function leaveGroup({ handOver = false } = {}) {
 	viewedGroup.set(undefined);
+	if (activeGroupRender) return stopGroupRender(handOver ? HANDED_OVER : undefined);
+	const selected = batch.get()?.selected;
+	if (!handOver && selected && loadedId !== selected) void selectBatchItem(selected);
 }
 
 /**
- * Show `group` in Preview, then render each of its images that has no output yet. Each passes
+ * Show `group` in Preview, then render each of its images with no current output. Each passes
  * through the editor as in export, without changing the selection, which the editor shows again
  * once rendering ends.
  */
@@ -450,8 +462,9 @@ export async function viewGroup(group: string) {
 	const current = batch.get();
 	if (!current || activeExport) return;
 	const outputs = batchOutputs.get();
+	const stale = staleOutputs.get();
 	const missing = current.items.filter(
-		(item) => item.position?.group === group && !outputs.has(item.id)
+		(item) => item.position?.group === group && (!outputs.has(item.id) || stale.has(item.id))
 	);
 	const controller = new AbortController();
 	activeGroupRender = controller;
@@ -583,11 +596,13 @@ export function startBatch() {
 		// Keep each finished output for the group view.
 		exportable.subscribe((ready) => {
 			const image = processedImage.get();
-			if (ready && image && loadedId)
-				batchOutputs.set(new Map(batchOutputs.get()).set(loadedId, image));
+			if (!ready || !image || !loadedId) return;
+			batchOutputs.set(new Map(batchOutputs.get()).set(loadedId, image));
+			const stale = new Set(staleOutputs.get());
+			if (stale.delete(loadedId)) staleOutputs.set(stale);
 		}),
 		// The palette is editor-wide, so a change dates every output.
-		selectedPalette.listen(() => batchOutputs.set(new Map()))
+		selectedPalette.listen(() => dateOutputs(batchOutputs.get().keys()))
 	);
 	const saved = batch.get();
 	if (saved)

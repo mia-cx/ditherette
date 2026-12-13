@@ -6,12 +6,15 @@
 	import { previewSettings, updatePreviewSettings, type PreviewMode } from '$lib/stores/app';
 	import {
 		batch,
+		batchExport,
 		batchFiles,
 		batchOutputs,
 		groupRender,
 		leaveGroup,
 		selectBatchItem,
+		staleOutputs,
 		stopGroupRender,
+		viewGroup,
 		viewedGroup,
 		type BatchItem
 	} from '$lib/stores/batch';
@@ -40,6 +43,9 @@
 	let drag:
 		| { pointerId: number; x: number; y: number; panX: number; panY: number; moved: boolean }
 		| undefined;
+	/** Touches on the stage, for pinch zoom. */
+	let touches: Record<number, { x: number; y: number }> = {};
+	let pinch: { distance: number; zoom: number } | undefined;
 	let revealDrag: number | undefined;
 
 	const items = $derived(
@@ -60,28 +66,28 @@
 		};
 	});
 
-	/** Each room's rectangle in its group's source pixels: its position, moved by its crop. */
+	/**
+	 * Each room in its group's source pixels: its position, moved by its crop. The output takes the
+	 * size it renders at on the group's grid, so an image with its own scale shows its real gap or overlap.
+	 */
 	const rooms = $derived(
-		items.flatMap((item) => {
+		items.map((item) => {
 			const position = item.position!;
 			const output = $batchOutputs.get(item.id);
-			const size =
-				item.crop ??
-				naturalSizes[item.id] ??
-				(output && {
-					width: output.width / ($batch?.defaults.output.scaleFactor ?? 1),
-					height: output.height / ($batch?.defaults.output.scaleFactor ?? 1)
-				});
-			return [
-				{
-					item,
-					output,
-					x: position.x + (item.crop?.x ?? 0),
-					y: position.y + (item.crop?.y ?? 0),
-					width: size?.width,
-					height: size?.height
-				}
-			];
+			const scale = $batch?.defaults.output.scaleFactor ?? 1;
+			const outputSize = output && { width: output.width / scale, height: output.height / scale };
+			const size = item.crop ?? naturalSizes[item.id] ?? outputSize;
+			return {
+				item,
+				output,
+				stale: $staleOutputs.has(item.id),
+				x: position.x + (item.crop?.x ?? 0),
+				y: position.y + (item.crop?.y ?? 0),
+				width: size?.width,
+				height: size?.height,
+				outputWidth: outputSize?.width,
+				outputHeight: outputSize?.height
+			};
 		})
 	);
 	const bounds = $derived.by(() => {
@@ -96,7 +102,7 @@
 			height: Math.max(...sized.map((room) => room.y + room.height!)) - top
 		};
 	});
-	const rendered = $derived(rooms.filter((room) => room.output).length);
+	const outdated = $derived(rooms.filter((room) => !room.output || room.stale).length);
 
 	// Fit each group once its rooms are measured; after that the view stays where the user puts it.
 	$effect(() => {
@@ -142,9 +148,24 @@
 		);
 	}
 
+	function zoomBy(factor: number) {
+		const { width, height } = paneSize();
+		zoomAround(zoom * factor, width / 2, height / 2);
+	}
+
+	const touchPair = () => Object.values(touches).slice(0, 2);
+
 	function onPointerDown(event: PointerEvent) {
 		if (event.button !== 0) return;
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		touches = { ...touches, [event.pointerId]: { x: event.clientX, y: event.clientY } };
+		const [first, second] = touchPair();
+		if (first && second) {
+			// A second finger turns the gesture into a pinch, never a click.
+			pinch = { distance: Math.hypot(second.x - first.x, second.y - first.y), zoom };
+			drag = undefined;
+			return;
+		}
 		drag = {
 			pointerId: event.pointerId,
 			x: event.clientX,
@@ -156,6 +177,19 @@
 	}
 
 	function onPointerMove(event: PointerEvent) {
+		if (event.pointerId in touches)
+			touches = { ...touches, [event.pointerId]: { x: event.clientX, y: event.clientY } };
+		const [first, second] = touchPair();
+		if (pinch && first && second) {
+			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+			const distance = Math.hypot(second.x - first.x, second.y - first.y);
+			zoomAround(
+				pinch.zoom * (distance / Math.max(1, pinch.distance)),
+				(first.x + second.x) / 2 - rect.left,
+				(first.y + second.y) / 2 - rect.top
+			);
+			return;
+		}
 		if (!drag || drag.pointerId !== event.pointerId) return;
 		const dx = event.clientX - drag.x;
 		const dy = event.clientY - drag.y;
@@ -164,8 +198,15 @@
 		panY = drag.panY + dy;
 	}
 
+	function release(event: PointerEvent) {
+		const { [event.pointerId]: _released, ...rest } = touches;
+		touches = rest;
+		if (Object.keys(touches).length < 2) pinch = undefined;
+	}
+
 	/** A click without a drag opens the room under the pointer. */
 	function onPointerUp(event: PointerEvent) {
+		release(event);
 		if (!drag || drag.pointerId !== event.pointerId) return;
 		const clicked = !drag.moved;
 		drag = undefined;
@@ -177,8 +218,15 @@
 		if (room) openRoom(room);
 	}
 
+	function onPointerCancel(event: PointerEvent) {
+		release(event);
+		drag = undefined;
+	}
+
 	function openRoom(id: string) {
-		leaveGroup();
+		// An export runs every image through the editor; opening one now would change what it saves.
+		if ($batchExport) return;
+		leaveGroup({ handOver: true });
 		void selectBatchItem(id);
 	}
 
@@ -216,10 +264,14 @@
 	const stageStyle = $derived(
 		`transform: translate(${panX}px, ${panY}px) scale(${zoom}); transform-origin: 0 0;`
 	);
-	const roomStyle = (room: (typeof rooms)[number]) =>
-		bounds && room.width && room.height
-			? `left: ${room.x - bounds.left}px; top: ${room.y - bounds.top}px; width: ${room.width}px; height: ${room.height}px;`
+	const roomStyle = (room: (typeof rooms)[number], side: 'source' | 'output' = 'source') => {
+		const width = side === 'output' ? (room.outputWidth ?? room.width) : room.width;
+		const height = side === 'output' ? (room.outputHeight ?? room.height) : room.height;
+		return bounds && width && height
+			? `left: ${room.x - bounds.left}px; top: ${room.y - bounds.top}px; width: ${width}px; height: ${height}px;`
 			: 'display: none;';
+	};
+	const zoomLabel = $derived(`${Math.round(zoom * 100)}%`);
 	const groupLabel = $derived($viewedGroup || 'Positioned images');
 	const checker =
 		'bg-[repeating-conic-gradient(theme(colors.muted)_0%_25%,transparent_0%_50%)_50%_/_16px_16px]';
@@ -242,7 +294,7 @@
 						onpointerdown={onPointerDown}
 						onpointermove={onPointerMove}
 						onpointerup={onPointerUp}
-						onpointercancel={() => (drag = undefined)}
+						onpointercancel={onPointerCancel}
 						onwheel={(event) => onWheel(event, event.currentTarget)}
 					>
 						<span
@@ -261,7 +313,7 @@
 				onpointerdown={onPointerDown}
 				onpointermove={onPointerMove}
 				onpointerup={onPointerUp}
-				onpointercancel={() => (drag = undefined)}
+				onpointercancel={onPointerCancel}
 				onwheel={(event) => onWheel(event, event.currentTarget)}
 			>
 				{@render outputStage()}
@@ -317,7 +369,7 @@
 				size="icon-sm"
 				variant="ghost"
 				aria-label="Back to the selected image"
-				onclick={leaveGroup}
+				onclick={() => leaveGroup()}
 			>
 				<XIcon weight="bold" />
 			</Button>
@@ -327,9 +379,15 @@
 					Rendering {$groupRender.done + 1} of {$groupRender.total}
 				</Badge>
 				<Button size="xs" variant="ghost" onclick={() => stopGroupRender()}>Stop</Button>
-			{:else}
+			{:else if outdated && $viewedGroup !== undefined}
 				<span class="hidden text-xs text-muted-foreground tabular-nums @md:inline"
-					>{rendered} of {rooms.length} rendered</span
+					>{outdated} out of date</span
+				>
+				<Button
+					size="xs"
+					variant="ghost"
+					disabled={Boolean($batchExport)}
+					onclick={() => void viewGroup($viewedGroup!)}>Update</Button
 				>
 			{/if}
 		</div>
@@ -354,10 +412,29 @@
 		</div>
 
 		<div class="flex items-center justify-end">
-			<Button size="xs" variant="ghost" aria-label="Fit to window" onclick={fit}>
-				<ArrowsOutIcon weight="bold" />
-				Fit
-			</Button>
+			<div class="flex items-center border border-border bg-background">
+				<Button size="xs" variant="ghost" aria-label="Fit to window" onclick={fit}>
+					<ArrowsOutIcon weight="bold" />
+					<span class="hidden @md:inline">Fit</span>
+				</Button>
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="Zoom out"
+					disabled={zoom <= MIN_ZOOM}
+					onclick={() => zoomBy(1 / 2)}>-</Button
+				>
+				<span class="hidden min-w-12 text-center font-mono text-xs tabular-nums @md:inline"
+					>{zoomLabel}</span
+				>
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label="Zoom in"
+					disabled={zoom >= MAX_ZOOM}
+					onclick={() => zoomBy(2)}>+</Button
+				>
+			</div>
 		</div>
 	</div>
 </figure>
@@ -389,9 +466,12 @@
 {#snippet outputStage()}
 	<div class="pointer-events-none absolute top-0 left-0" style={stageStyle}>
 		{#each rooms as room (room.item.id)}
-			<div class="absolute" style={roomStyle(room)} title={room.item.path}>
+			<div class="absolute" style={roomStyle(room, 'output')} title={room.item.path}>
 				{#if room.output}
-					<canvas use:paint={room.output} class="size-full [image-rendering:pixelated]"></canvas>
+					<canvas
+						use:paint={room.output}
+						class="size-full [image-rendering:pixelated] {room.stale ? 'opacity-40' : ''}"
+					></canvas>
 				{:else}
 					<div class="size-full border border-dashed border-muted-foreground/40"></div>
 				{/if}
