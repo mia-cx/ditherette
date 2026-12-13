@@ -111,10 +111,11 @@ Keep that workflow clear and fast, including large images.
 
 ## Delivery
 
-Mia's decision on 2026-10-14 is to deploy verified changes directly to
-https://ditherette.mia.cx. This is the ongoing delivery target for this work.
-Merge changes after required CI and review checks, then deploy the tested source.
-Website delivery proceeds independently of npm publication holds.
+Mia's decision on 2026-12-13: every green main commit deploys to
+https://staging.ditherette.mia.cx, and each merged Changesets release deploys to
+https://ditherette.mia.cx. Merging the release PR is the production gate.
+Production delivery does not wait for npm publication holds.
+See [docs/releases.md](docs/releases.md).
 
 GPU testing uses https://gpu.ditherette.mia.cx for the combined reviewed Adaptive,
 output-memory and GPU effects stack. It has a separate Worker and uses preview
@@ -125,7 +126,7 @@ analytics while the pull requests complete their merge gates.
 The v1.0.0 merge and publication milestone is complete. Further profiling and
 optimization follow the release.
 
-1. Make direct production delivery reliable and keep dependencies secure.
+1. Keep staging and release delivery reliable and dependencies secure.
    Use the completed profile to prioritize exact Adaptive selector/reconstruction
    work, then matching/diffusion, while preserving accepted output and storage bounds.
 2. Reconcile release evidence against the current artifact, explain size growth,
