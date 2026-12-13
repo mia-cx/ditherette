@@ -28,7 +28,7 @@ import {
 	IMAGE_EXTENSION,
 	fitsCanvas,
 	parsePositions,
-	positionFor,
+	positionsFor,
 	wplaceFile,
 	wplaceOrigin,
 	type GroupPoint,
@@ -311,11 +311,11 @@ export async function openBatch(files: readonly File[]) {
 export function loadPositions(value: unknown) {
 	const current = batch.get();
 	if (!current) return 0;
-	const positions = parsePositions(value);
-	const items = current.items.map((item) => ({
-		...item,
-		position: positionFor(positions, item.path)
-	}));
+	const found = positionsFor(
+		parsePositions(value),
+		current.items.map((item) => item.path)
+	);
+	const items = current.items.map((item, index) => ({ ...item, position: found[index] }));
 	const placed = items.filter((item) => item.position).length;
 	if (placed) batch.set({ ...current, items, anchors: {} });
 	return placed;

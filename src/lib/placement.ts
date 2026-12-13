@@ -132,15 +132,38 @@ export function parsePositions(value: unknown): Map<string, GroupPoint> {
 	return positions;
 }
 
-/**
- * The position for an image at `path`: the longest key its path ends with, so `rooms/city/a/1.png`
- * finds `city/a/1` before `a/1` or `1`.
- */
-export function positionFor(positions: ReadonlyMap<string, GroupPoint>, path: string) {
-	const segments = path.replace(IMAGE_EXTENSION, '').split('/');
+/** The longest key `stem` ends with, so `rooms/city/a/1` finds `city/a/1` before `a/1` or `1`. */
+function longestSuffix(positions: ReadonlyMap<string, GroupPoint>, stem: string) {
+	const segments = stem.split('/');
 	for (let start = 0; start < segments.length; start++) {
 		const position = positions.get(segments.slice(start).join('/'));
 		if (position) return position;
 	}
 	return undefined;
+}
+
+/**
+ * The position for each image in `paths`. A path takes the longest key it ends with. A path shorter
+ * than its key, as when one side's folder opens on its own (`a/1.png` for `city/a/1`), takes the key
+ * under the one prefix that matches the most such paths, so the folder stays in one chapter. When
+ * prefixes tie, the folder is ambiguous and those paths stay unmatched; its parent folder resolves it.
+ */
+export function positionsFor(positions: ReadonlyMap<string, GroupPoint>, paths: readonly string[]) {
+	const stems = paths.map((path) => path.replace(IMAGE_EXTENSION, ''));
+	const direct = stems.map((stem) => longestSuffix(positions, stem));
+	const prefixes = new Map<string, number>();
+	for (const [index, stem] of stems.entries()) {
+		if (direct[index]) continue;
+		for (const key of positions.keys()) {
+			if (!key.endsWith(`/${stem}`)) continue;
+			const prefix = key.slice(0, -stem.length);
+			prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+		}
+	}
+	const [first, second] = [...prefixes].sort((left, right) => right[1] - left[1]);
+	const prefix = first && first[1] !== second?.[1] ? first[0] : undefined;
+	return stems.map(
+		(stem, index) =>
+			direct[index] ?? (prefix === undefined ? undefined : positions.get(prefix + stem))
+	);
 }
