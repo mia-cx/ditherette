@@ -1,5 +1,21 @@
 # ditherette-web
 
+## 1.1.0
+
+### Minor Changes
+
+- 9db5f8c: Convert a whole folder at once. File > Open folder… lists every image in it; tune the settings on any of them and every image follows. Turn on Own settings to change just one image, then download them all as one ZIP that keeps the folder's paths. Load positions (such as Berry Camp's Celeste room data), place one image on Wplace and load its `.wplace` file back, and the ZIP includes a `.wplace` template for every image, each at its place on the map.
+- 46af343: See a whole group at once. With positions loaded, the Batch list groups images, such as one Celeste chapter side per group. Click a group's name to show every image in it at its place in Preview, source beside output or in A/B reveal, with pan and zoom. Images without a current output render in the background; click any of them to open it.
+- 7d2ebed: Export any palette for the app you paint in: Aseprite, LibreSprite, GIMP, Krita, Inkscape and Pixelorama (`.gpl`), Photoshop, Illustrator, InDesign, Affinity and Procreate (`.ase`), Photoshop (`.aco`, `.act`), Paint.NET (`.txt`), Paint Shop Pro, Pro Motion and GraphicsGale (`.pal`), Lospec (`.hex`), any image editor (`.png`), or Ditherette (`.palette.json`). Importing an exported Wplace palette adds an editable copy.
+
+### Patch Changes
+
+- 39e3187: Exporting a folder with the group view open is as fast as with it closed.
+- fef0240: The Palette window in a narrow layout no longer scrolls past its table into empty space.
+- f3a3a07: Positions match a folder of one chapter side opened on its own, such as Celeste's `resort/a`. When nothing matches, the message shows an example path.
+- ef53337: When images match more than one folder in a positions file equally, such as Celeste's `c` sides, Load positions says so and suggests opening the folder above them.
+- 825905e: Large upscales of small images survive a reload: a 34×13 image scaled to 272× reopens at 272×.
+
 ## 1.0.3
 
 ### Patch Changes
