@@ -264,8 +264,8 @@
 		return { update: draw };
 	}
 
+	/** Record a source's full size on load, crop or not; a source loads once, so a crop cleared later still needs it. */
 	function measure(item: BatchItem, event: Event) {
-		if (item.crop) return;
 		const image = event.currentTarget as HTMLImageElement;
 		naturalSizes = {
 			...naturalSizes,
