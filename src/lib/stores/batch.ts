@@ -447,8 +447,10 @@ export function stopGroupRender(reason: unknown = new Error('Stopped.')) {
 export function leaveGroup({ handOver = false } = {}) {
 	viewedGroup.set(undefined);
 	if (activeGroupRender) return stopGroupRender(handOver ? HANDED_OVER : undefined);
+	// A running export owns the editor and returns to the selection itself.
+	if (handOver || activeExport) return;
 	const selected = batch.get()?.selected;
-	if (!handOver && selected && loadedId !== selected) void selectBatchItem(selected);
+	if (selected && loadedId !== selected) void selectBatchItem(selected);
 }
 
 /**

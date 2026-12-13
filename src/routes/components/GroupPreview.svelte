@@ -90,16 +90,21 @@
 			};
 		})
 	);
+	/** Everything either side draws: source rectangles and output rectangles, which differ when an image has its own scale. */
 	const bounds = $derived.by(() => {
 		const sized = rooms.filter((room) => room.width && room.height);
 		if (!sized.length) return undefined;
+		const right = (room: (typeof sized)[number]) =>
+			room.x + Math.max(room.width!, room.outputWidth ?? 0);
+		const bottom = (room: (typeof sized)[number]) =>
+			room.y + Math.max(room.height!, room.outputHeight ?? 0);
 		const left = Math.min(...sized.map((room) => room.x));
 		const top = Math.min(...sized.map((room) => room.y));
 		return {
 			left,
 			top,
-			width: Math.max(...sized.map((room) => room.x + room.width!)) - left,
-			height: Math.max(...sized.map((room) => room.y + room.height!)) - top
+			width: Math.max(...sized.map(right)) - left,
+			height: Math.max(...sized.map(bottom)) - top
 		};
 	});
 	const outdated = $derived(rooms.filter((room) => !room.output || room.stale).length);
@@ -460,7 +465,7 @@
 		{/each}
 	</div>
 	<!-- Rooms take clicks through a transparent layer that matches the stage. -->
-	{@render hitLayer()}
+	{@render hitLayer('source')}
 {/snippet}
 
 {#snippet outputStage()}
@@ -478,13 +483,13 @@
 			</div>
 		{/each}
 	</div>
-	{@render hitLayer()}
+	{@render hitLayer('output')}
 {/snippet}
 
-{#snippet hitLayer()}
+{#snippet hitLayer(side: 'source' | 'output')}
 	<div class="absolute top-0 left-0" style={stageStyle}>
 		{#each rooms as room (room.item.id)}
-			<div class="absolute" style={roomStyle(room)} data-room={room.item.id}></div>
+			<div class="absolute" style={roomStyle(room, side)} data-room={room.item.id}></div>
 		{/each}
 	</div>
 {/snippet}
