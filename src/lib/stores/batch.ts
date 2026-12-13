@@ -362,12 +362,22 @@ export function anchorSelected(file: unknown) {
 	});
 }
 
-/** Output paths without extension, keeping the source extension where two images would collide. */
+/**
+ * Unique output paths without extension. Images that share a name keep their source extension,
+ * and any name still taken gets a number.
+ */
 function outputBases(items: readonly BatchItem[]) {
 	const bases = items.map((item) => item.path.replace(IMAGE_EXTENSION, ''));
 	const counts = new Map<string, number>();
 	for (const base of bases) counts.set(base, (counts.get(base) ?? 0) + 1);
-	return bases.map((base, index) => (counts.get(base)! > 1 ? items[index]!.path : base));
+	const used = new Set<string>();
+	return bases.map((base, index) => {
+		const stem = counts.get(base)! > 1 ? items[index]!.path : base;
+		let name = stem;
+		for (let copy = 2; used.has(name); copy++) name = `${stem} (${copy})`;
+		used.add(name);
+		return name;
+	});
 }
 
 function dataUrl(blob: Blob) {
@@ -444,14 +454,17 @@ export async function exportBatch(signal: AbortSignal) {
 				const origin = canvasOrigin(item, current);
 				if (origin) {
 					const size = { width: image.width, height: image.height };
-					// The group's grid sizes every image at the default scale, uncapped; any other size
-					// overlaps its neighbours or leaves gaps.
+					// On the group's grid an image spans from its rounded left edge to its rounded right
+					// edge at the default scale; any other size overlaps its neighbours or leaves gaps.
 					const scale = current.defaults.output.scaleFactor;
 					const source = item.crop ?? sourceMeta.get();
+					const corner = sourceCorner(item)!;
+					const span = (start: number, length: number) =>
+						Math.round((start + length) * scale) - Math.round(start * scale);
 					const onGrid =
 						source &&
-						size.width === Math.max(1, Math.round(source.width * scale)) &&
-						size.height === Math.max(1, Math.round(source.height * scale));
+						size.width === span(corner.x, source.width) &&
+						size.height === span(corner.y, source.height);
 					if (!onGrid || !fitsCanvas(origin, size)) unplaced.push(item.path);
 					else {
 						const template = wplaceFile(base, await dataUrl(blob), size, origin);
@@ -464,8 +477,10 @@ export async function exportBatch(signal: AbortSignal) {
 			}
 			batchExport.set({ done: index + 1, total });
 		}
+		const zip = await zipStored(files);
+		// Cancelling while the archive assembles still stops the download.
 		stop.throwIfAborted();
-		downloadBlob(await zipStored(files), `${current.name}-ditherette.zip`);
+		downloadBlob(zip, `${current.name}-ditherette.zip`);
 		return { failed, unplaced };
 	} finally {
 		if (activeExport === controller) activeExport = undefined;
