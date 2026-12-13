@@ -558,8 +558,8 @@ test('each validated release merge deploys production; retries and failed valida
 	assert.match(delivery, /sha: \$\{\{ needs\.version\.outputs\.sha \}\}/);
 	const github = { event_name: 'push' };
 	const release = (outputs) => ({ release: 'true', npm: 'false', validated: 'false', ...outputs });
-	const needs = (outputs, checks = 'success') => ({
-		version: { outputs: release(outputs) },
+	const needs = (outputs, checks = 'success', version = 'success') => ({
+		version: { result: version, outputs: release(outputs) },
 		checks: { result: checks }
 	});
 	const inputs = { retry_release_commit: '', override_v1_release_holds: false };
@@ -571,6 +571,13 @@ test('each validated release merge deploys production; retries and failed valida
 			true
 		],
 		['ordinary push', { github, needs: needs({ release: 'false' }, 'skipped'), inputs }, false],
+		// The plan step set its outputs, then the validation lookup failed and checks skipped.
+		[
+			'failed validation lookup',
+			{ github, needs: needs({ validated: '' }, 'skipped', 'failure'), inputs },
+			false
+		],
+		['unvalidated release', { github, needs: needs({}, 'skipped'), inputs }, false],
 		[
 			'npm retry',
 			{
@@ -616,9 +623,20 @@ test('validation callers at the same commit cannot cancel each other; PR heads s
 	assert.notEqual(key('Release validation', sha, 123), key('Release validation', sha, 124));
 });
 
+// The deploy steps run the repository's real freshness scripts from the fixture checkout.
+async function copyRepoFiles(root, paths) {
+	for (const path of paths) {
+		await mkdir(join(root, dirname(path)), { recursive: true });
+		await cp(fileURLToPath(new URL(`../${path}`, import.meta.url)), join(root, path));
+	}
+}
+
 test('staging shell deploys current main, rejects older queued commits and stops on migration errors', async (t) => {
 	const { root, git } = await fixture(t);
 	const deliver = runStep(await workflow('website-deploy'), 'Deliver the current website commit');
+	await copyRepoFiles(root, ['scripts/website-current.sh']);
+	git('add', '.');
+	git('commit', '-m', 'freshness script');
 	const origin = join(root, 'temporary/origin.git');
 	execFileSync('git', ['init', '--bare', origin]);
 	git('remote', 'add', 'origin', origin);
@@ -687,14 +705,11 @@ if (args.includes('migrations') && process.env.FAIL_MIGRATION === 'true') proces
 test('production shell deploys a release after later main commits but not after a newer release', async (t) => {
 	const { root, git } = await fixture(t);
 	const deliver = runStep(await workflow('website-deploy'), 'Deliver the current website commit');
-	// Run the real freshness check from release-plan.mjs against the fixture's manifests.
-	for (const path of [
+	await copyRepoFiles(root, [
+		'scripts/website-current.sh',
 		'scripts/release-plan.mjs',
 		'packages/ditherette/scripts/release-contract.mjs'
-	]) {
-		await mkdir(join(root, dirname(path)), { recursive: true });
-		await cp(fileURLToPath(new URL(`../${path}`, import.meta.url)), join(root, path));
-	}
+	]);
 	const release = async (web, npm) => {
 		await writeFile(join(root, 'package.json'), JSON.stringify({ version: web }));
 		await writeFile(

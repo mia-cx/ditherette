@@ -150,9 +150,12 @@ jobs:
     name: Deploy production
     needs: [version, checks]
     # Every merged release ships the website; npm retries never redeploy an older release.
+    # Skipped checks count only when the release PR's validation covers this exact tree.
     if: >-
-      !cancelled() && github.event_name == 'push' && needs.version.outputs.release == 'true' &&
-      (needs.checks.result == 'success' || needs.checks.result == 'skipped')
+      !cancelled() && github.event_name == 'push' &&
+      needs.version.result == 'success' && needs.version.outputs.release == 'true' &&
+      (needs.checks.result == 'success' ||
+      (needs.checks.result == 'skipped' && needs.version.outputs.validated == 'true'))
     uses: ./.github/workflows/website-deploy.yml
     with:
       environment: production
