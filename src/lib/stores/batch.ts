@@ -25,6 +25,8 @@ import {
 } from './app';
 import { effectLayers, type EffectLayer } from './effects';
 import {
+	IMAGE_EXTENSION,
+	fitsCanvas,
 	parsePositions,
 	positionFor,
 	wplaceFile,
@@ -63,16 +65,19 @@ export type BatchItem = {
 	position?: GroupPoint;
 };
 
+/** Where one image of a group sits on the map: the canvas pixel of the source pixel it starts at. */
+export type Anchor = { canvas: Point; source: Point };
+
 export type Batch = {
 	name: string;
 	defaults: BatchSettings;
 	items: BatchItem[];
 	selected: string;
-	/** The canvas pixel of each anchored group's position (0, 0), at the default scale. */
-	origins?: Record<string, Point>;
+	/** Each placed group's anchor, from a `.wplace` export of one of its images. */
+	anchors?: Record<string, Anchor>;
 };
 
-const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif)$/i;
+const IMAGE_TYPE = /^image\/(png|jpeg|webp|gif)$/;
 
 export const batch = persistentAtom<Batch | null>('ditherette:batch', null, {
 	encode: JSON.stringify,
@@ -96,6 +101,8 @@ let loadedId: string | undefined;
 /** Set while the editor's stores are written for a batch, so those writes aren't edits. */
 let applying = false;
 let selectGeneration = 0;
+/** The running export; closing or replacing the folder stops it before it can download. */
+let activeExport: AbortController | undefined;
 
 const same = (left: unknown, right: unknown) =>
 	left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -163,6 +170,14 @@ function recordEdit() {
 	if (!item) return;
 	const settings = editorSettings();
 	const crop = outputSettings.get().crop;
+	// A size limit can cap this image's scale; an unrelated edit must not save the capped scale.
+	const requested = settingsFor(item, current.defaults).output.scaleFactor;
+	const capped = (base: CropRect | undefined) => {
+		const size = base ?? sourceMeta.get();
+		return size && clampOutputScale(requested, size.width, size.height);
+	};
+	if ([item.crop, crop].map(capped).includes(settings.output.scaleFactor))
+		settings.output.scaleFactor = requested;
 	const items = current.items.map((candidate) =>
 		candidate === item
 			? {
@@ -202,29 +217,44 @@ function applySettings(item: BatchItem, defaults: BatchSettings) {
 	effectLayers.set(settings.effects);
 }
 
-/** Show `id` in the editor with its settings. Resolves true once the editor holds it. */
-export async function selectBatchItem(id: string) {
-	const current = batch.get();
-	const item = current?.items.find((candidate) => candidate.id === id);
-	const file = batchFiles.get().get(id);
-	if (!current || !item || !file) return false;
+/**
+ * Load `item`'s image into the editor, then `commit` the batch that shows it and apply the image's
+ * settings. When the image fails to load, or a newer selection wins, the batch and the editor keep
+ * what they showed. Resolves true once the editor holds the image.
+ */
+async function show(item: BatchItem, file: Blob, commit: () => Batch) {
 	const generation = ++selectGeneration;
+	const previous = loadedId;
 	loadedId = undefined;
-	batch.set({ ...current, selected: id });
 	applying = true;
 	try {
 		await setSourceFile(new File([file], item.path.split('/').at(-1) ?? item.path, file));
 		if (generation !== selectGeneration) return false;
 		// A new source resets the size and crop, so the image's settings go in after it.
-		applySettings(item, current.defaults);
-		loadedId = id;
+		applySettings(item, commit().defaults);
+		loadedId = item.id;
 		return true;
 	} catch (error) {
+		if (generation === selectGeneration) loadedId = previous;
 		if (isSourceSuperseded(error)) return false;
-		throw error;
+		const reason = error instanceof Error ? ` ${error.message}` : '';
+		throw new Error(`Couldn't open ${item.path}.${reason}`, { cause: error });
 	} finally {
 		if (generation === selectGeneration) applying = false;
 	}
+}
+
+/** Show `id` in the editor with its settings. Resolves true once the editor holds it. */
+export async function selectBatchItem(id: string) {
+	const item = batch.get()?.items.find((candidate) => candidate.id === id);
+	const file = batchFiles.get().get(id);
+	if (!item || !file) return false;
+	return show(item, file, () => {
+		// Closing the folder starts a newer selection, so the batch is still open here.
+		const next = { ...batch.get()!, selected: id };
+		batch.set(next);
+		return next;
+	});
 }
 
 /** Give the selected image its own settings, or return it to the defaults. */
@@ -244,12 +274,13 @@ export function setOwnSettings(own: boolean) {
 }
 
 /**
- * Open every image in `files` as one batch, in natural path order, and show the first. The
- * editor's current settings become the defaults.
+ * Open every PNG, JPEG, WebP and GIF in `files` as one batch, in natural path order, and show the
+ * first. The editor's current settings become the defaults. When the first image fails to load,
+ * the open folder stays.
  */
 export async function openBatch(files: readonly File[]) {
 	const images = files
-		.filter((file) => file.type.startsWith('image/') || IMAGE_EXTENSION.test(file.name))
+		.filter((file) => IMAGE_TYPE.test(file.type) || IMAGE_EXTENSION.test(file.name))
 		.map((file) => ({ file, path: file.webkitRelativePath || file.name }))
 		.sort((left, right) =>
 			left.path.localeCompare(right.path, undefined, { numeric: true, sensitivity: 'base' })
@@ -257,21 +288,25 @@ export async function openBatch(files: readonly File[]) {
 	if (!images.length) throw new Error('That folder has no PNG, JPEG, WebP or GIF images.');
 	const items = images.map(({ path }) => ({ id: newId(), path }));
 	const blobs = new Map(items.map((item, index) => [item.id, images[index]!.file as Blob]));
-	await saveBatchFiles(blobs);
 	const root = images[0]!.path.split('/');
-	batchFiles.set(blobs);
-	batch.set({
+	const opened: Batch = {
 		name: root.length > 1 ? root[0]! : 'Batch',
 		defaults: editorSettings(),
 		items,
 		selected: items[0]!.id
+	};
+	const shown = await show(items[0]!, images[0]!.file, () => {
+		activeExport?.abort(new Error('Another folder opened.'));
+		batchFiles.set(blobs);
+		batch.set(opened);
+		return opened;
 	});
-	await selectBatchItem(items[0]!.id);
+	if (shown) await saveBatchFiles(blobs);
 }
 
 /**
  * Give every image the position a positions file names for its path, replacing earlier positions
- * and anchors. Returns how many images it placed.
+ * and anchors. Returns how many images it placed; when none match, the batch keeps what it had.
  */
 export function loadPositions(value: unknown) {
 	const current = batch.get();
@@ -281,27 +316,36 @@ export function loadPositions(value: unknown) {
 		...item,
 		position: positionFor(positions, item.path)
 	}));
-	batch.set({ ...current, items, origins: {} });
-	return items.filter((item) => item.position).length;
+	const placed = items.filter((item) => item.position).length;
+	if (placed) batch.set({ ...current, items, anchors: {} });
+	return placed;
+}
+
+/** The source pixel an image's output starts at, in its group's coordinates; a crop moves it. */
+function sourceCorner(item: BatchItem): Point | undefined {
+	if (!item.position) return undefined;
+	return { x: item.position.x + (item.crop?.x ?? 0), y: item.position.y + (item.crop?.y ?? 0) };
 }
 
 /**
- * Where an image's top-left corner falls relative to its group's (0, 0), in output pixels. Positions
- * scale with the default scale, so the images keep fitting together; a crop moves the corner.
+ * The canvas pixel of an image's top-left corner, once its group is anchored. Groups follow the
+ * default scale, measured from the anchor, so the anchoring image stays where it was placed.
  */
-function offsetOf(item: BatchItem, scale: number): Point | undefined {
-	if (!item.position) return undefined;
-	return {
-		x: Math.round((item.position.x + (item.crop?.x ?? 0)) * scale),
-		y: Math.round((item.position.y + (item.crop?.y ?? 0)) * scale)
-	};
+export function canvasOrigin(item: BatchItem, current: Batch): Point | undefined {
+	const corner = sourceCorner(item);
+	const anchor = item.position && current.anchors?.[item.position.group];
+	if (!corner || !anchor) return undefined;
+	const scale = current.defaults.output.scaleFactor;
+	const toCanvas = (axis: 'x' | 'y') =>
+		anchor.canvas[axis] +
+		Math.round(corner[axis] * scale) -
+		Math.round(anchor.source[axis] * scale);
+	return { x: toCanvas('x'), y: toCanvas('y') };
 }
 
-/** The canvas pixel of an image's top-left corner, once its group is anchored. */
-export function canvasOrigin(item: BatchItem, current: Batch): Point | undefined {
-	const offset = offsetOf(item, current.defaults.output.scaleFactor);
-	const origin = item.position && current.origins?.[item.position.group];
-	return offset && origin && { x: origin.x + offset.x, y: origin.y + offset.y };
+/** Whether `item` has its own scale, so it no longer lines up with its group. */
+export function hasOwnScale(item: BatchItem) {
+	return item.overrides?.output?.scaleFactor !== undefined;
 }
 
 /** Anchor the selected image's group where a `.wplace` export of that image sits on the map. */
@@ -309,16 +353,21 @@ export function anchorSelected(file: unknown) {
 	const current = batch.get();
 	const item = selectedBatchItem.get();
 	if (!current || !item) return;
-	const offset = offsetOf(item, current.defaults.output.scaleFactor);
-	if (!offset || !item.position) throw new Error('Load positions that include this image first.');
-	const placed = wplaceOrigin(file);
+	const source = sourceCorner(item);
+	if (!source || !item.position) throw new Error('Load positions that include this image first.');
+	const canvas = wplaceOrigin(file);
 	batch.set({
 		...current,
-		origins: {
-			...current.origins,
-			[item.position.group]: { x: placed.x - offset.x, y: placed.y - offset.y }
-		}
+		anchors: { ...current.anchors, [item.position.group]: { canvas, source } }
 	});
+}
+
+/** Output paths without extension, keeping the source extension where two images would collide. */
+function outputBases(items: readonly BatchItem[]) {
+	const bases = items.map((item) => item.path.replace(IMAGE_EXTENSION, ''));
+	const counts = new Map<string, number>();
+	for (const base of bases) counts.set(base, (counts.get(base) ?? 0) + 1);
+	return bases.map((base, index) => (counts.get(base)! > 1 ? items[index]!.path : base));
 }
 
 function dataUrl(blob: Blob) {
@@ -332,6 +381,7 @@ function dataUrl(blob: Blob) {
 
 /** Close the batch. The editor keeps the image it shows, as a single image. */
 export async function closeBatch() {
+	activeExport?.abort(new Error('The folder closed.'));
 	selectGeneration++;
 	loadedId = undefined;
 	applying = false;
@@ -365,40 +415,60 @@ function settledOutput(signal: AbortSignal) {
 /**
  * Process every image with its settings and download the indexed PNGs as one zip, at their folder
  * paths. Each image passes through the editor, so the files match what it shows. An image whose
- * group is anchored also gets a `.wplace` file at its place on the map. Returns the paths that
- * failed; the rest still export.
+ * group is anchored also gets a `.wplace` file at its place on the map, when it still lines up with
+ * its group and fits on the canvas. Returns the paths that failed, and the anchored paths that got
+ * no `.wplace` file; the rest still export. Closing or replacing the folder cancels the export.
  */
 export async function exportBatch(signal: AbortSignal) {
 	const current = batch.get();
-	if (!current) return [];
+	if (!current) return { failed: [], unplaced: [] };
 	const returnTo = current.selected;
+	const controller = new AbortController();
+	activeExport = controller;
+	const stop = AbortSignal.any([signal, controller.signal]);
+	const bases = outputBases(current.items);
 	const files: { path: string; blob: Blob }[] = [];
 	const failed: string[] = [];
-	batchExport.set({ done: 0, total: current.items.length });
+	const unplaced: string[] = [];
+	const total = current.items.length;
+	batchExport.set({ done: 0, total });
 	try {
-		for (const item of current.items) {
-			signal.throwIfAborted();
+		for (const [index, item] of current.items.entries()) {
+			stop.throwIfAborted();
 			try {
 				if (!(await selectBatchItem(item.id))) throw new Error(`Could not open ${item.path}.`);
-				const image = await settledOutput(signal);
-				const blob = await encodeIndexedPngOffThread(image, signal);
-				const base = item.path.replace(/\.[^./]+$/, '');
+				const image = await settledOutput(stop);
+				const blob = await encodeIndexedPngOffThread(image, stop);
+				const base = bases[index]!;
 				files.push({ path: `${base}.png`, blob });
 				const origin = canvasOrigin(item, current);
 				if (origin) {
 					const size = { width: image.width, height: image.height };
-					const template = wplaceFile(base, await dataUrl(blob), size, origin);
-					files.push({ path: `${base}.wplace`, blob: new Blob([JSON.stringify(template)]) });
+					// The group's grid sizes every image at the default scale, uncapped; any other size
+					// overlaps its neighbours or leaves gaps.
+					const scale = current.defaults.output.scaleFactor;
+					const source = item.crop ?? sourceMeta.get();
+					const onGrid =
+						source &&
+						size.width === Math.max(1, Math.round(source.width * scale)) &&
+						size.height === Math.max(1, Math.round(source.height * scale));
+					if (!onGrid || !fitsCanvas(origin, size)) unplaced.push(item.path);
+					else {
+						const template = wplaceFile(base, await dataUrl(blob), size, origin);
+						files.push({ path: `${base}.wplace`, blob: new Blob([JSON.stringify(template)]) });
+					}
 				}
 			} catch (error) {
-				if (signal.aborted) throw error;
+				if (stop.aborted) throw error;
 				failed.push(item.path);
 			}
-			batchExport.set({ done: files.length + failed.length, total: current.items.length });
+			batchExport.set({ done: index + 1, total });
 		}
+		stop.throwIfAborted();
 		downloadBlob(await zipStored(files), `${current.name}-ditherette.zip`);
-		return failed;
+		return { failed, unplaced };
 	} finally {
+		if (activeExport === controller) activeExport = undefined;
 		batchExport.set(undefined);
 		if (batch.get()?.items.some((item) => item.id === returnTo)) await selectBatchItem(returnTo);
 	}

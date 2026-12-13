@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parsePositions, positionFor, tileCoords, wplaceFile, wplaceOrigin } from './placement';
+import {
+	fitsCanvas,
+	parsePositions,
+	positionFor,
+	tileCoords,
+	wplaceFile,
+	wplaceOrigin
+} from './placement';
 
 describe('.wplace placement', () => {
 	it('reads the corner Wplace placed an exported template at', () => {
@@ -77,5 +84,19 @@ describe('positions', () => {
 		});
 		expect(positionFor(positions, 'maps/level/start.png')).toEqual({ group: '', x: 4, y: 5 });
 		expect(() => parsePositions({ name: 'no positions' })).toThrow();
+	});
+
+	it('keeps dots that are not an image extension', () => {
+		const positions = parsePositions({ 'room.v2': { x: 3, y: 7 } });
+		expect(positionFor(positions, 'rooms/room.v2.png')).toEqual({ group: '', x: 3, y: 7 });
+	});
+});
+
+describe('canvas bounds', () => {
+	it('rejects templates that run past an edge of the map', () => {
+		const size = { width: 20, height: 20 };
+		expect(fitsCanvas({ x: 0, y: 2_047_980 }, size)).toBe(true);
+		expect(fitsCanvas({ x: 0, y: 2_047_990 }, size)).toBe(false);
+		expect(fitsCanvas({ x: -1, y: 0 }, size)).toBe(false);
 	});
 });

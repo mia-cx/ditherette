@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { colorSpace, ditherSettings, updateDitherSettings, updateOutputSettings } from './app';
+import {
+	colorSpace,
+	ditherSettings,
+	outputSettings,
+	updateDitherSettings,
+	updateOutputSettings
+} from './app';
 import { wplaceFile } from '$lib/placement';
 import {
 	anchorSelected,
@@ -24,11 +30,27 @@ function inFolder(path: string, body: BlobPart, type: string) {
 	return file;
 }
 
-async function png(path: string) {
-	const canvas = new OffscreenCanvas(4, 2);
-	canvas.getContext('2d')!.fillRect(0, 0, 4, 2);
+async function png(path: string, width = 4, height = 2) {
+	const canvas = new OffscreenCanvas(width, height);
+	canvas.getContext('2d')!.fillRect(0, 0, width, height);
 	return inFolder(path, await canvas.convertToBlob({ type: 'image/png' }), 'image/png');
 }
+
+const celeste = (rooms: Record<string, { x: number; y: number }>) => ({
+	chapters: [
+		{
+			id: 'city',
+			sides: [
+				{
+					id: 'a',
+					rooms: Object.fromEntries(
+						Object.entries(rooms).map(([room, position]) => [room, { canvas: { position } }])
+					)
+				}
+			]
+		}
+	]
+});
 
 let stop: () => void;
 
@@ -73,26 +95,34 @@ it('shares edits across following images and keeps own settings to their image',
 	expect(ditherSettings.get().algorithm).toBe('none');
 });
 
+it('opens only the images it can read and keeps the open folder when the first fails', async () => {
+	await openBatch([inFolder('art/a.svg', '<svg/>', 'image/svg+xml'), await png('art/b.png')]);
+	expect(batch.get()!.items.map((item) => item.path)).toEqual(['art/b.png']);
+
+	await expect(
+		openBatch([inFolder('broken/a.png', 'not a png', 'image/png'), await png('broken/b.png')])
+	).rejects.toThrow('broken/a.png');
+	expect(batch.get()!.name).toBe('art');
+});
+
+it('keeps the shared scale when a capped image changes another setting', async () => {
+	await openBatch([await png('rooms/small.png'), await png('rooms/wide.png', 10_000, 1)]);
+	updateOutputSettings({ scaleFactor: 2 });
+	await selectBatchItem(batch.get()!.items[1]!.id);
+	// 10,000 pixels wide caps the scale at 16,384 / 10,000 for this image only.
+	expect(outputSettings.get().scaleFactor).toBeLessThan(2);
+
+	updateDitherSettings({ strength: 40 });
+	expect(batch.get()!.defaults).toMatchObject({
+		output: { scaleFactor: 2 },
+		dither: { strength: 40 }
+	});
+});
+
 it('places every image in a group from one image placed on the map', async () => {
 	await openBatch([await png('celeste/city/a/1.png'), await png('celeste/city/a/2.png')]);
 	updateOutputSettings({ scaleFactor: 0.5 });
-	const placed = loadPositions({
-		chapters: [
-			{
-				id: 'city',
-				sides: [
-					{
-						id: 'a',
-						rooms: {
-							'1': { canvas: { position: { x: 0, y: 0 } } },
-							'2': { canvas: { position: { x: 240, y: -184 } } }
-						}
-					}
-				]
-			}
-		]
-	});
-	expect(placed).toBe(2);
+	expect(loadPositions(celeste({ '1': { x: 0, y: 0 }, '2': { x: 240, y: -184 } }))).toBe(2);
 
 	const [first, second] = batch.get()!.items;
 	await selectBatchItem(second!.id);
@@ -101,4 +131,13 @@ it('places every image in a group from one image placed on the map', async () =>
 
 	// Half scale: room 1 sits 120 left of and 92 below room 2.
 	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_553, y: 1_784_264 });
+
+	// Rescaling the group keeps room 2 where it was placed.
+	updateOutputSettings({ scaleFactor: 1 });
+	expect(canvasOrigin(second!, batch.get()!)).toEqual({ x: 326_673, y: 1_784_172 });
+	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_433, y: 1_784_356 });
+
+	// Positions for another folder change nothing.
+	expect(loadPositions({ 'elsewhere/9': { x: 0, y: 0 } })).toBe(0);
+	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_433, y: 1_784_356 });
 });

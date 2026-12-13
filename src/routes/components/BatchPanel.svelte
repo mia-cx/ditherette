@@ -10,6 +10,7 @@
 		canvasOrigin,
 		closeBatch,
 		exportBatch,
+		hasOwnScale,
 		loadPositions,
 		selectBatchItem,
 		selectedBatchItem,
@@ -42,8 +43,15 @@
 		exporting = controller;
 		message = undefined;
 		try {
-			const failed = await exportBatch(controller.signal);
-			if (failed.length) message = `Couldn't export ${failed.join(', ')}.`;
+			const { failed, unplaced } = await exportBatch(controller.signal);
+			message =
+				[
+					failed.length && `Couldn't export ${failed.join(', ')}.`,
+					unplaced.length &&
+						`No .wplace for ${unplaced.join(', ')}: a different size or position off the map.`
+				]
+					.filter(Boolean)
+					.join(' ') || undefined;
 		} catch (error) {
 			if (!controller.signal.aborted)
 				message = error instanceof Error ? error.message : 'Export failed.';
@@ -142,6 +150,9 @@
 						Load positions to export each image as a .wplace template.
 					{:else if !$selectedBatchItem?.position}
 						{placedCount} of {$batch.items.length} images have positions. This one doesn't.
+					{:else if hasOwnScale($selectedBatchItem)}
+						This image has its own scale, so it won't line up with its group or get a .wplace
+						template.
 					{:else if selectedOrigin}
 						This image starts at <span class="font-mono">{tileCoords(selectedOrigin)}</span>.
 					{:else}
@@ -172,7 +183,7 @@
 			{#if exporting && $batchExport}
 				<div class="flex items-center gap-2">
 					<span class="flex-1 text-xs text-muted-foreground tabular-nums">
-						Exporting {$batchExport.done + 1} of {$batchExport.total}…
+						Exporting {Math.min($batchExport.done + 1, $batchExport.total)} of {$batchExport.total}…
 					</span>
 					<Button size="sm" variant="outline" onclick={() => exporting?.abort()}>Cancel</Button>
 				</div>

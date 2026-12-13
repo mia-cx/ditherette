@@ -27,6 +27,19 @@ function pixelToLatLng({ x, y }: Point) {
 	};
 }
 
+/** The images Ditherette opens, by extension. Position keys drop it; other dots stay. */
+export const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif)$/i;
+
+/** Whether a template `size` pixels with its top-left corner at `origin` lies on the canvas. */
+export function fitsCanvas(origin: Point, size: { width: number; height: number }) {
+	return (
+		origin.x >= 0 &&
+		origin.y >= 0 &&
+		origin.x + size.width <= WORLD_PIXELS &&
+		origin.y + size.height <= WORLD_PIXELS
+	);
+}
+
 /** A canvas pixel as Wplace's tile and pixel-in-tile: "tile x, tile y, pixel x, pixel y". */
 export function tileCoords({ x, y }: Point) {
 	const tile = (value: number) => Math.floor(value / TILE_SIZE);
@@ -89,7 +102,7 @@ export function wplaceFile(
 }
 
 /**
- * Positions by path without extension. Reads the standard form, `{ "path": { "x", "y", "group"? } }`,
+ * Positions by path without its image extension. Reads the standard form, `{ "path": { "x", "y", "group"? } }`,
  * and Berry Camp's Celeste data, where each chapter side is a group of rooms keyed
  * `chapter/side/room`.
  */
@@ -112,7 +125,7 @@ export function parsePositions(value: unknown): Map<string, GroupPoint> {
 		for (const [path, point] of Object.entries(value)) {
 			if (!isRecord(point) || !isNumber(point.x) || !isNumber(point.y)) continue;
 			const group = typeof point.group === 'string' ? point.group : '';
-			positions.set(path.replace(/\.[^./]+$/, ''), { group, x: point.x, y: point.y });
+			positions.set(path.replace(IMAGE_EXTENSION, ''), { group, x: point.x, y: point.y });
 		}
 	}
 	if (!positions.size) throw new Error('That file has no positions Ditherette can read.');
@@ -124,7 +137,7 @@ export function parsePositions(value: unknown): Map<string, GroupPoint> {
  * finds `city/a/1` before `a/1` or `1`.
  */
 export function positionFor(positions: ReadonlyMap<string, GroupPoint>, path: string) {
-	const segments = path.replace(/\.[^./]+$/, '').split('/');
+	const segments = path.replace(IMAGE_EXTENSION, '').split('/');
 	for (let start = 0; start < segments.length; start++) {
 		const position = positions.get(segments.slice(start).join('/'));
 		if (position) return position;
