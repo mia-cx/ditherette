@@ -306,19 +306,20 @@ export async function openBatch(files: readonly File[]) {
 
 /**
  * Give every image the position a positions file names for its path, replacing earlier positions
- * and anchors. Returns how many images it placed; when none match, the batch keeps what it had.
+ * and anchors. Returns how many images it placed, and whether some fit several groups equally;
+ * when none match, the batch keeps what it had.
  */
 export function loadPositions(value: unknown) {
 	const current = batch.get();
-	if (!current) return 0;
-	const found = positionsFor(
+	if (!current) return { placed: 0, ambiguous: false };
+	const { found, ambiguous } = positionsFor(
 		parsePositions(value),
 		current.items.map((item) => item.path)
 	);
 	const items = current.items.map((item, index) => ({ ...item, position: found[index] }));
 	const placed = items.filter((item) => item.position).length;
 	if (placed) batch.set({ ...current, items, anchors: {} });
-	return placed;
+	return { placed, ambiguous };
 }
 
 /** The source pixel an image's output starts at, in its group's coordinates; a crop moves it. */

@@ -66,15 +66,21 @@ describe('positions', () => {
 		const positions = parsePositions(celeste);
 		expect(
 			positionsFor(positions, ['rooms/city/a/2.png', 'celeste/site/a/1.png', 'city/b/1.png'])
-		).toEqual([{ group: 'city/a', x: 240, y: -184 }, { group: 'site/a', x: 8, y: 16 }, undefined]);
+		).toEqual({
+			found: [{ group: 'city/a', x: 240, y: -184 }, { group: 'site/a', x: 8, y: 16 }, undefined],
+			ambiguous: false
+		});
 
 		// One side's folder on its own: `a/1` exists in both chapters, `a/2` only in City.
-		expect(positionsFor(positions, ['a/1.png', 'a/2.png'])).toEqual([
-			{ group: 'city/a', x: 0, y: 0 },
-			{ group: 'city/a', x: 240, y: -184 }
-		]);
+		expect(positionsFor(positions, ['a/1.png', 'a/2.png'])).toEqual({
+			found: [
+				{ group: 'city/a', x: 0, y: 0 },
+				{ group: 'city/a', x: 240, y: -184 }
+			],
+			ambiguous: false
+		});
 		// `a/1` alone fits City and Site equally, so it stays unplaced rather than guess.
-		expect(positionsFor(positions, ['a/1.png'])).toEqual([undefined]);
+		expect(positionsFor(positions, ['a/1.png'])).toEqual({ found: [undefined], ambiguous: true });
 	});
 
 	it('reads the standard form', () => {
@@ -82,13 +88,17 @@ describe('positions', () => {
 			'level/start.png': { x: 4, y: 5 },
 			'level/end': { x: 9, y: 1 }
 		});
-		expect(positionsFor(positions, ['maps/level/start.png'])).toEqual([{ group: '', x: 4, y: 5 }]);
+		expect(positionsFor(positions, ['maps/level/start.png']).found).toEqual([
+			{ group: '', x: 4, y: 5 }
+		]);
 		expect(() => parsePositions({ name: 'no positions' })).toThrow();
 	});
 
 	it('keeps dots that are not an image extension', () => {
 		const positions = parsePositions({ 'room.v2': { x: 3, y: 7 } });
-		expect(positionsFor(positions, ['rooms/room.v2.png'])).toEqual([{ group: '', x: 3, y: 7 }]);
+		expect(positionsFor(positions, ['rooms/room.v2.png']).found).toEqual([
+			{ group: '', x: 3, y: 7 }
+		]);
 	});
 });
 

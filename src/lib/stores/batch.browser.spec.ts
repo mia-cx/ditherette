@@ -122,7 +122,10 @@ it('keeps the shared scale when a capped image changes another setting', async (
 it('places every image in a group from one image placed on the map', async () => {
 	await openBatch([await png('celeste/city/a/1.png'), await png('celeste/city/a/2.png')]);
 	updateOutputSettings({ scaleFactor: 0.5 });
-	expect(loadPositions(celeste({ '1': { x: 0, y: 0 }, '2': { x: 240, y: -184 } }))).toBe(2);
+	expect(loadPositions(celeste({ '1': { x: 0, y: 0 }, '2': { x: 240, y: -184 } }))).toEqual({
+		placed: 2,
+		ambiguous: false
+	});
 
 	const [first, second] = batch.get()!.items;
 	await selectBatchItem(second!.id);
@@ -138,6 +141,6 @@ it('places every image in a group from one image placed on the map', async () =>
 	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_433, y: 1_784_356 });
 
 	// Positions for another folder change nothing.
-	expect(loadPositions({ 'elsewhere/9': { x: 0, y: 0 } })).toBe(0);
+	expect(loadPositions({ 'elsewhere/9': { x: 0, y: 0 } }).placed).toBe(0);
 	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_433, y: 1_784_356 });
 });

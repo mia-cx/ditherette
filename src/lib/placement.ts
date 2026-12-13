@@ -146,9 +146,12 @@ function longestSuffix(positions: ReadonlyMap<string, GroupPoint>, stem: string)
  * The position for each image in `paths`. A path takes the longest key it ends with. A path shorter
  * than its key, as when one side's folder opens on its own (`a/1.png` for `city/a/1`), takes the key
  * under the one prefix that matches the most such paths, so the folder stays in one chapter. When
- * prefixes tie, the folder is ambiguous and those paths stay unmatched; its parent folder resolves it.
+ * prefixes tie, the folder is `ambiguous` and those paths stay unmatched; its parent folder resolves it.
  */
-export function positionsFor(positions: ReadonlyMap<string, GroupPoint>, paths: readonly string[]) {
+export function positionsFor(
+	positions: ReadonlyMap<string, GroupPoint>,
+	paths: readonly string[]
+): { found: (GroupPoint | undefined)[]; ambiguous: boolean } {
 	const stems = paths.map((path) => path.replace(IMAGE_EXTENSION, ''));
 	const direct = stems.map((stem) => longestSuffix(positions, stem));
 	const prefixes = new Map<string, number>();
@@ -161,9 +164,13 @@ export function positionsFor(positions: ReadonlyMap<string, GroupPoint>, paths: 
 		}
 	}
 	const [first, second] = [...prefixes].sort((left, right) => right[1] - left[1]);
-	const prefix = first && first[1] !== second?.[1] ? first[0] : undefined;
-	return stems.map(
-		(stem, index) =>
-			direct[index] ?? (prefix === undefined ? undefined : positions.get(prefix + stem))
-	);
+	const ambiguous = Boolean(first && first[1] === second?.[1]);
+	const prefix = first && !ambiguous ? first[0] : undefined;
+	return {
+		found: stems.map(
+			(stem, index) =>
+				direct[index] ?? (prefix === undefined ? undefined : positions.get(prefix + stem))
+		),
+		ambiguous
+	};
 }

@@ -167,10 +167,12 @@
 					accept=".json,application/json"
 					onchange={(event) =>
 						readJson(event, (value) => {
-							const placed = loadPositions(value);
-							message = placed
-								? undefined
-								: `None of those positions match paths like ${$batch?.items[0]?.path}.`;
+							const { placed, ambiguous } = loadPositions(value);
+							if (ambiguous)
+								message = `${placed ? 'Some of these images' : 'These images'} fit more than one chapter equally. Open the folder above this one to place them.`;
+							else if (!placed)
+								message = `None of those positions match paths like ${$batch?.items[0]?.path}.`;
+							else message = undefined;
 						})}
 				/>
 				<input
