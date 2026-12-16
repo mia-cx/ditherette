@@ -1,5 +1,11 @@
 # ditherette-web
 
+## 1.1.1
+
+### Patch Changes
+
+- 4d81289: Update the website's libraries, including Svelte, bits-ui, Effect, LayerChart and Tailwind.
+
 ## 1.1.0
 
 ### Minor Changes
