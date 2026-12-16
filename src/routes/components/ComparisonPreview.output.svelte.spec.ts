@@ -90,7 +90,7 @@ it.each([
 			originX: 0,
 			originY: 0
 		});
-		render(ComparisonPreview, { hasImage: true });
+		await render(ComparisonPreview, { hasImage: true });
 		const canvas = () =>
 			document.querySelector<HTMLCanvasElement>('canvas[aria-label="Processed dithered output"]');
 		await expect.poll(() => canvas()?.width).toBe(target);

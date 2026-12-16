@@ -22,7 +22,7 @@ async function enter(label: string, value: string) {
 }
 
 it('upscales from scale and dimension inputs while keeping the slider in its original range', async () => {
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	await enter('Scale', '2');
 	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(2000);
 	await expect.element(page.getByLabelText('Height', { exact: true })).toHaveValue(1000);
@@ -42,7 +42,7 @@ it('keeps a large upscale when it mounts before the source has loaded', async ()
 	// After a reload the saved output arrives before the 34×13 source does.
 	sourceMeta.set(undefined);
 	outputSettings.set({ ...outputSettings.get(), width: 9251, height: 3537, scaleFactor: 272 });
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	sourceMeta.set({ name: 'tiny.png', width: 34, height: 13, type: 'image/png', updatedAt: 2 });
 	await expect.element(page.getByLabelText('Scale', { exact: true })).toHaveValue(272);
 	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(9248);
@@ -50,7 +50,7 @@ it('keeps a large upscale when it mounts before the source has loaded', async ()
 });
 
 it('moves the scale slider without measuring the page for each of its steps', async () => {
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	const slider = page.getByRole('slider');
 	await expect.element(slider).toHaveAttribute('aria-valuenow', '1');
 	const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!;
@@ -73,7 +73,7 @@ it('moves the scale slider without measuring the page for each of its steps', as
 });
 
 it('keeps tiny positive scales and lets the slider resume controlling the scale', async () => {
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	await enter('Scale', '0.000001');
 	await expect.element(page.getByLabelText('Scale', { exact: true })).toHaveValue(0.000001);
 	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(1);
@@ -86,7 +86,7 @@ it('keeps tiny positive scales and lets the slider resume controlling the scale'
 });
 
 it('restores the current scale after zero, negative, or empty input', async () => {
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	await enter('Scale', '2');
 	for (const value of ['0', '-1', '']) {
 		await enter('Scale', value);
@@ -96,7 +96,7 @@ it('restores the current scale after zero, negative, or empty input', async () =
 });
 
 it('caps huge scales at the pixel budget and fits wide crops within the side limit', async () => {
-	render(OutputPanel, { hasImage: true });
+	await render(OutputPanel, { hasImage: true });
 	await enter('Scale', '1e308');
 	await expect.poll(() => outputSettings.get().width).toBe(11584);
 	expect(outputSettings.get().height).toBe(5792);

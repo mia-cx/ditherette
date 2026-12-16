@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 it('shows the pixels to paint, excluding Transparent, and a dash without an output', async () => {
-	render(ExportStrip, { hasImage: true });
+	await render(ExportStrip, { hasImage: true });
 	await expect.element(page.getByText('3 px to paint')).toBeInTheDocument();
 	processedImage.set(undefined);
 	await expect.element(page.getByText('— px to paint')).toBeInTheDocument();
