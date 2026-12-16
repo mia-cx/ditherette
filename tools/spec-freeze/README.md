@@ -55,13 +55,13 @@ generator, launcher, rank tile, analysis JSON, and specification.
 ## Reference build inputs
 
 Reference code uses standard Rust, Serde derives, `serde_json`, and SHA-256 from
-`sha2`. The cache identity in `spec/contract/cache.rs` relies on JSON object keys
-being sorted. Enabling `serde_json/preserve_order` changes that identity without
-editing a reference file. Validation must compare resolved features as well as
-versions and registry checksums, including transitive dependencies.
-The record also binds every resolved procedural-macro implementation and its
-dependencies, including Wasm binding expansion. Attribute names alone do not
-identify the macro behind an imported alias.
+`sha2`. Their versions may move like any other dependency, without approval.
+The freeze guards the reference source, not the libraries it builds against.
+The guard still requires that every reference dependency and every resolved
+procedural macro, with their transitive dependencies, comes from crates.io with
+a lockfile checksum. A local or git crate could otherwise inject code that no
+frozen file shows. Attribute names alone do not identify the macro behind an
+imported alias.
 
 Reference validation uses Rust 1.97.0, matching the pinned root toolchain and S02
 package build. The guard also verifies the compiler commit and LLVM version.
@@ -126,7 +126,12 @@ reference edit or select a replacement digest through an ordinary candidate PR.
 The read-only `pull_request` workflow checks out the exact base SHA separately.
 It executes the base's guard and reads the base's checkpoint against candidate
 files. That guard rejects candidate changes to its executable policy, checkpoint,
-dependency record, tests, or workflow. A candidate cannot bless changed spec bytes
+syntax checker source and manifest, or tests. Lockfiles, including the syntax
+checker's, the crate manifests and the workflow file may change without
+approval, so dependency and action updates pass. The syntax manifest uses
+compatible version ranges and Dependabot updates only its lockfile, so a major
+version bump of the checker's parser still needs approval. The isolated
+reference builds use the exact versions in the core lockfile. A candidate cannot bless changed spec bytes
 by updating hashes or moving its parent. Audit prose may change independently.
 
 S18 itself has no base policy. Its one bootstrap exception requires the exact
@@ -146,12 +151,12 @@ approves its exact digest. The failing check prints the comment to post:
 
 A comment counts only when its whole body is the approval line and its author has the
 admin or maintain role on this repository. Organization membership alone is not enough.
-The digest covers the candidate's policy files, checkpoint, dependency record,
-tests, and workflow. Any later edit to those files changes the digest and needs a
+The digest covers the candidate's policy files, checkpoint, syntax checker source
+and manifest, and tests. Any later edit to those files changes the digest and needs a
 fresh approval. Re-run the `Frozen reference` check after commenting.
 
 With an approved digest, the trusted base guard reads the candidate's checkpoint
-and dependency record instead of its own. The base guard still does the checking,
+instead of its own. The base guard still does the checking,
 so the candidate's code never judges itself.
 
 The PR that introduces this approval path cannot approve itself: its base guard

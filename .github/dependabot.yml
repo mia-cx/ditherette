@@ -72,6 +72,8 @@ updates:
       default-days: 7
   - package-ecosystem: cargo
     directory: /tools/spec-freeze/syntax
+    # The manifest is freeze policy; routine updates change only the lockfile.
+    versioning-strategy: lockfile-only
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

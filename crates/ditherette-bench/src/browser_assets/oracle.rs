@@ -142,7 +142,6 @@ fn oracle_source(path: &str) -> bool {
             "scripts/benchmark-oracle-page.mjs",
             "scripts/benchmark-indexed-wire.mjs",
             "tools/spec-freeze/checkpoint.json",
-            "tools/spec-freeze/dependencies.json",
             "tools/spec-freeze/content.mjs",
             "tools/spec-freeze/build.mjs",
         ]

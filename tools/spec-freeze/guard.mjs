@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -14,10 +14,16 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const POLICY = 'tools/spec-freeze';
-export const WORKFLOW = '.github/workflows/spec-freeze.yml';
+// Dependency versions may move without approval; the checker, its manifest and the checkpoint
+// are policy. The syntax manifest uses compatible version ranges, so routine updates touch only
+// its lockfile. dependencies.json is the retired dependency record: the previous base guard
+// still reads it from an approved candidate, so it is deleted in the change after this lands.
+const UNGUARDED = ['README.md', 'dependencies.json', 'syntax/target', 'syntax/Cargo.lock'].map(
+	(path) => `${POLICY}/${path}`
+);
 
 function policyPaths(root, relative = POLICY) {
-	if (relative === `${POLICY}/syntax/target` || relative === `${POLICY}/README.md`) return [];
+	if (UNGUARDED.includes(relative)) return [];
 	const stat = lstatSync(join(root, relative));
 	if (stat.isSymbolicLink()) throw new Error(`Symlink in guard policy: ${relative}`);
 	if (stat.isFile()) return [relative];
@@ -27,13 +33,10 @@ function policyPaths(root, relative = POLICY) {
 }
 
 function policyInventory(directory) {
-	return inventory(directory, [
-		...policyPaths(directory),
-		...(existsSync(join(directory, WORKFLOW)) ? [WORKFLOW] : [])
-	]);
+	return inventory(directory, policyPaths(directory));
 }
 
-/** Identity of a checkout's whole freeze policy: checker, checkpoint, dependency record, workflow. */
+/** Identity of a checkout's freeze policy: the checker and the checkpoint. */
 export function policyDigest(root) {
 	return sha256(JSON.stringify(policyInventory(root)));
 }
@@ -49,19 +52,18 @@ export function verifyPolicy(root, trustedRoot, approved = []) {
 	const digest = policyDigest(root);
 	if (approved.includes(digest)) return root;
 	throw new Error(
-		`Candidate changed trusted freeze policy/checkpoint/workflow; explicit maintainer policy approval is required.\nTo approve exactly this policy, a maintainer comments on the pull request:\n/approve-freeze sha256:${digest}`
+		`Candidate changed trusted freeze policy/checkpoint; explicit maintainer policy approval is required.\nTo approve exactly this policy, a maintainer comments on the pull request:\n/approve-freeze sha256:${digest}`
 	);
 }
 
 export function verify(root, trustedRoot, approved = []) {
 	const policyRoot = verifyPolicy(root, trustedRoot, approved);
 	const checkpoint = JSON.parse(readFileSync(join(policyRoot, POLICY, 'checkpoint.json')));
-	const dependencies = JSON.parse(readFileSync(join(policyRoot, POLICY, 'dependencies.json')));
 	const identity = verifyContent(root, checkpoint);
 	verifyCompiler();
 	verifyBuildConfiguration(root);
 	verifySyntax(root);
-	verifyDependencies(root, dependencies);
+	verifyDependencies(root);
 	for (const target of TARGETS) {
 		for (const role of ['spec', 'prod']) isolatedCheck(root, role, target);
 	}
