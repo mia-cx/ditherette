@@ -126,9 +126,12 @@ reference edit or select a replacement digest through an ordinary candidate PR.
 The read-only `pull_request` workflow checks out the exact base SHA separately.
 It executes the base's guard and reads the base's checkpoint against candidate
 files. That guard rejects candidate changes to its executable policy, checkpoint,
-syntax checker source, or tests. Dependency manifests and lockfiles, including
-the syntax checker's, and the workflow file may change without approval, so
-dependency and action updates pass. A candidate cannot bless changed spec bytes
+syntax checker source and manifest, or tests. Lockfiles, including the syntax
+checker's, the crate manifests and the workflow file may change without
+approval, so dependency and action updates pass. The syntax manifest uses
+compatible version ranges and Dependabot updates only its lockfile, so a major
+version bump of the checker's parser still needs approval. The isolated
+reference builds use the exact versions in the core lockfile. A candidate cannot bless changed spec bytes
 by updating hashes or moving its parent. Audit prose may change independently.
 
 S18 itself has no base policy. Its one bootstrap exception requires the exact
@@ -148,8 +151,8 @@ approves its exact digest. The failing check prints the comment to post:
 
 A comment counts only when its whole body is the approval line and its author has the
 admin or maintain role on this repository. Organization membership alone is not enough.
-The digest covers the candidate's policy files, checkpoint, syntax checker source,
-and tests. Any later edit to those files changes the digest and needs a
+The digest covers the candidate's policy files, checkpoint, syntax checker source
+and manifest, and tests. Any later edit to those files changes the digest and needs a
 fresh approval. Re-run the `Frozen reference` check after commenting.
 
 With an approved digest, the trusted base guard reads the candidate's checkpoint

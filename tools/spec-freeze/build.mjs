@@ -195,8 +195,36 @@ export function verifySyntax(root, binary = syntaxBinary()) {
 	run(binary, args, tmpdir());
 }
 
+/** Exact versions the validated core lock resolves for the core's direct dependencies. */
+function coreVersions(root, target) {
+	const metadata = JSON.parse(
+		run(
+			'cargo',
+			[
+				`+${TOOLCHAIN}`,
+				'metadata',
+				'--manifest-path',
+				join(root, CRATE, 'Cargo.toml'),
+				'--format-version',
+				'1',
+				'--locked',
+				'--all-features',
+				'--filter-platform',
+				target
+			],
+			tmpdir()
+		)
+	);
+	const packages = new Map(metadata.packages.map((p) => [p.id, p]));
+	const core = metadata.resolve.nodes.find((n) => packages.get(n.id).name === 'ditherette-wasm');
+	return Object.fromEntries(
+		core.deps.map((d) => [packages.get(d.pkg).name, packages.get(d.pkg).version])
+	);
+}
+
 /** Copies only one semantic family. No opposite module or outside helper is available to Rust. */
 export function isolatedCheck(root, role, target, threads = false) {
+	const versions = coreVersions(root, target);
 	const temporary = mkdtempSync(join(tmpdir(), 'ditherette-freeze-'));
 	try {
 		mkdirSync(join(temporary, 'src'));
@@ -205,7 +233,7 @@ export function isolatedCheck(root, role, target, threads = false) {
 		writeFileSync(join(temporary, 'src/lib.rs'), `pub mod image;\npub mod ${role};\n`);
 		writeFileSync(
 			join(temporary, 'Cargo.toml'),
-			`[package]\nname = "freeze-${role}"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n[workspace]\n[features]\nthreads = ["dep:rayon"]\n[dependencies]\nserde = { version = "=1.0.228", features = ["derive"] }\nserde_json = "=1.0.149"\nsha2 = "=0.10.9"\nrayon = { version = "=1.12.0", optional = true }\n`
+			`[package]\nname = "freeze-${role}"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n[workspace]\n[features]\nthreads = ["dep:rayon"]\n[dependencies]\nserde = { version = "=${versions.serde}", features = ["derive"] }\nserde_json = "=${versions.serde_json}"\nsha2 = "=${versions.sha2}"\nrayon = { version = "=${versions.rayon}", optional = true }\n`
 		);
 		// Keep transitive versions from the validated core lock. Cargo removes unused entries.
 		cpSync(join(root, CRATE, 'Cargo.lock'), join(temporary, 'Cargo.lock'));

@@ -113,6 +113,7 @@ test('trusted base rejects checkpoint, checker, syntax checker, and added helper
 			`${POLICY}/checkpoint.json`,
 			`${POLICY}/content.mjs`,
 			`${POLICY}/syntax/src/main.rs`,
+			`${POLICY}/syntax/Cargo.toml`,
 			`${POLICY}/replacement.mjs`
 		]) {
 			mutation(root, path, 'replacement\n', () =>
@@ -124,11 +125,7 @@ test('trusted base rejects checkpoint, checker, syntax checker, and added helper
 
 test('dependency and workflow updates need no approval', () =>
 	fixture((root) => {
-		for (const path of [
-			`${POLICY}/syntax/Cargo.toml`,
-			`${POLICY}/syntax/Cargo.lock`,
-			'.github/workflows/spec-freeze.yml'
-		]) {
+		for (const path of [`${POLICY}/syntax/Cargo.lock`, '.github/workflows/spec-freeze.yml']) {
 			mutation(root, path, 'updated\n', () => assert.equal(verifyPolicy(root, ROOT), ROOT));
 		}
 	}));

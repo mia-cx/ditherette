@@ -14,16 +14,13 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const POLICY = 'tools/spec-freeze';
-// Dependency versions may move without approval; only the checker and checkpoint are policy.
-// dependencies.json is the retired dependency record: the previous base guard still reads it
-// from an approved candidate, so it is deleted in the change after this policy lands.
-const UNGUARDED = [
-	'README.md',
-	'dependencies.json',
-	'syntax/target',
-	'syntax/Cargo.toml',
-	'syntax/Cargo.lock'
-].map((path) => `${POLICY}/${path}`);
+// Dependency versions may move without approval; the checker, its manifest and the checkpoint
+// are policy. The syntax manifest uses compatible version ranges, so routine updates touch only
+// its lockfile. dependencies.json is the retired dependency record: the previous base guard
+// still reads it from an approved candidate, so it is deleted in the change after this lands.
+const UNGUARDED = ['README.md', 'dependencies.json', 'syntax/target', 'syntax/Cargo.lock'].map(
+	(path) => `${POLICY}/${path}`
+);
 
 function policyPaths(root, relative = POLICY) {
 	if (UNGUARDED.includes(relative)) return [];
