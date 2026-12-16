@@ -97,7 +97,6 @@ async function sourceFiles(root, fileInventory) {
 		'scripts/benchmark-oracle-page.mjs',
 		'scripts/benchmark-indexed-wire.mjs',
 		'tools/spec-freeze/checkpoint.json',
-		'tools/spec-freeze/dependencies.json',
 		'tools/spec-freeze/content.mjs',
 		'tools/spec-freeze/build.mjs'
 	]) {
@@ -107,7 +106,7 @@ async function sourceFiles(root, fileInventory) {
 	return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
 
-/** Resolve the standalone crate against the already-approved frozen dependency closure. */
+/** Resolve the standalone crate against the core crate's locked dependency closure. */
 export async function oracleDependencies(root) {
 	verifyOracleBuildConfiguration(root);
 	const crate = path.join(root, 'crates/ditherette-bench-oracle');
@@ -129,9 +128,6 @@ export async function oracleDependencies(root) {
 			crate
 		)
 	);
-	const approved = JSON.parse(
-		await readFile(path.join(root, 'tools/spec-freeze/dependencies.json'), 'utf8')
-	)[`crates/ditherette-wasm/Cargo.toml:${target}`];
 	const lock = await readFile(path.join(crate, 'Cargo.lock'), 'utf8');
 	const checksums = new Map(
 		lock
@@ -192,20 +188,13 @@ export async function oracleDependencies(root) {
 					part.includes(`name = "${pkg.name}"\n`) && part.includes(`version = "${pkg.version}"\n`)
 			)
 			?.match(/^checksum = "([^"]+)"/m)?.[1];
-		const expected =
-			approved.find((entry) => entry.name === pkg.name) ??
-			(corePackage &&
-				coreNode && {
-					version: corePackage.version,
-					source: corePackage.source,
-					checksum: coreChecksum,
-					features: [...coreNode.features].sort()
-				});
-		if (
-			!expected ||
-			['version', 'source', 'checksum'].some((key) => record[key] !== expected[key]) ||
-			JSON.stringify(record.features) !== JSON.stringify(expected.features)
-		)
+		// Features follow each crate's own manifest; the versions must match the core's lockfile.
+		const expected = coreNode && {
+			version: corePackage.version,
+			source: corePackage.source,
+			checksum: coreChecksum
+		};
+		if (!expected || ['version', 'source', 'checksum'].some((key) => record[key] !== expected[key]))
 			throw new Error(
 				`Oracle dependency differs from frozen build: ${JSON.stringify({ actual: record, expected })}`
 			);

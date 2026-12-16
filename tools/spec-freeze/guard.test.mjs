@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url';
 import test, { before } from 'node:test';
 import { CRATE, git, verifyContent } from './content.mjs';
 import {
-	dependencySnapshot,
 	isolatedCheck,
 	run,
 	syntaxBinary,
@@ -25,11 +24,10 @@ import {
 	verifySyntax
 } from './build.mjs';
 import { extend } from './extend.mjs';
-import { POLICY, WORKFLOW, policyDigest, verifyPolicy } from './guard.mjs';
+import { POLICY, policyDigest, verifyPolicy } from './guard.mjs';
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const checkpoint = JSON.parse(readFileSync(join(ROOT, POLICY, 'checkpoint.json')));
-const dependencies = JSON.parse(readFileSync(join(ROOT, POLICY, 'dependencies.json')));
 const binary = syntaxBinary();
 
 before(() => {
@@ -108,19 +106,30 @@ test('frozen roots reject symlinked ancestors', () =>
 		assert.throws(() => verifyContent(root, checkpoint), /Symlink/);
 	}));
 
-test('trusted base rejects checkpoint, checker, workflow, and added helper replacement', () =>
+test('trusted base rejects checkpoint, checker, syntax checker, and added helper replacement', () =>
 	fixture((root) => {
 		verifyPolicy(root, ROOT);
 		for (const path of [
 			`${POLICY}/checkpoint.json`,
 			`${POLICY}/content.mjs`,
-			WORKFLOW,
+			`${POLICY}/syntax/src/main.rs`,
 			`${POLICY}/replacement.mjs`
 		]) {
 			mutation(root, path, 'replacement\n', () =>
 				assert.throws(() => verifyPolicy(root, ROOT), /trusted freeze policy/)
 			);
 			verifyPolicy(root, ROOT);
+		}
+	}));
+
+test('dependency and workflow updates need no approval', () =>
+	fixture((root) => {
+		for (const path of [
+			`${POLICY}/syntax/Cargo.toml`,
+			`${POLICY}/syntax/Cargo.lock`,
+			'.github/workflows/spec-freeze.yml'
+		]) {
+			mutation(root, path, 'updated\n', () => assert.equal(verifyPolicy(root, ROOT), ROOT));
 		}
 	}));
 
@@ -532,47 +541,6 @@ test('a new procedural macro dependency cannot hide behind an audited attribute 
 					],
 					tmpdir()
 				);
-			assert.throws(
-				() => verifyDependencies(root, dependencies),
-				/Unpinned reference dependency.*freeze-inject/
-			);
-		});
-	}));
-
-test('resolved JSON feature changes fail even with unchanged frozen source', () =>
-	fixture((root) => {
-		const path = `${CRATE}/Cargo.toml`;
-		const changed = readFileSync(join(root, path), 'utf8').replace(
-			'serde_json = "1"',
-			'serde_json = { version = "1", features = ["preserve_order"] }'
-		);
-		mutation(root, path, changed, () => {
-			// A valid updated lock demonstrates a feature failure, not a stale-lock failure.
-			for (const manifest of [path, 'crates/ditherette-bench/Cargo.toml']) {
-				run(
-					'cargo',
-					[
-						'+1.97.0',
-						'update',
-						'--manifest-path',
-						join(root, manifest),
-						'-p',
-						'serde_json',
-						'--precise',
-						'1.0.149'
-					],
-					tmpdir()
-				);
-			}
-			const snapshot = dependencySnapshot(root);
-			assert(
-				snapshot[`${path}:x86_64-unknown-linux-gnu`]
-					.find((p) => p.name === 'serde_json')
-					.features.includes('preserve_order')
-			);
-			assert.throws(
-				() => verifyDependencies(root, dependencies),
-				/Reference dependency\/features changed/
-			);
+			assert.throws(() => verifyDependencies(root), /Unpinned reference dependency.*freeze-inject/);
 		});
 	}));

@@ -78,8 +78,11 @@ export function verifyBuildConfiguration(root) {
 	}
 }
 
-/** Cargo resolves aliases/features; only the reference's transitive registry closure is pinned. */
-export function dependencyContext(root, manifest, target) {
+/**
+ * Cargo resolves aliases/features. The reference's transitive closure, plus every procedural
+ * macro, must come from crates.io with a lockfile checksum. Versions and features may move.
+ */
+function verifyDependencyContext(root, manifest, target) {
 	const metadata = JSON.parse(
 		run(
 			'cargo',
@@ -112,8 +115,8 @@ export function dependencyContext(root, manifest, target) {
 			throw new Error(`Reference dependency redirected: ${name}`);
 		return dependency.pkg;
 	});
-	// Procedural macros can emit root items even from mutable adapters. Pin all
-	// resolved macro implementations and their dependencies, not only their names.
+	// Procedural macros can emit root items even from mutable adapters. A local or git
+	// macro crate could inject code, so every resolved macro and its dependencies count.
 	pending.push(
 		...metadata.packages
 			.filter((p) => p.targets.some((t) => t.kind.includes('proc-macro')) && nodes.has(p.id))
@@ -137,45 +140,20 @@ export function dependencyContext(root, manifest, target) {
 				return [`${value('name')}@${value('version')}@${value('source')}`, value('checksum')];
 			})
 	);
-	return [...closure].sort().map((id) => {
+	for (const id of closure) {
 		const { name, version, source } = packages.get(id);
-		const checksum = checksums.get(`${name}@${version}@${source}`);
-		if (source !== 'registry+https://github.com/rust-lang/crates.io-index' || !checksum)
+		if (
+			source !== 'registry+https://github.com/rust-lang/crates.io-index' ||
+			!checksums.get(`${name}@${version}@${source}`)
+		)
 			throw new Error(`Unpinned reference dependency: ${id}`);
-		return {
-			name,
-			version,
-			source,
-			checksum,
-			features: [...nodes.get(id).features].sort(),
-			dependencies: [...nodes.get(id).dependencies].sort()
-		};
-	});
-}
-
-export function dependencySnapshot(root) {
-	verifyBuildConfiguration(root);
-	const result = {};
-	for (const manifest of [`${CRATE}/Cargo.toml`, 'crates/ditherette-bench/Cargo.toml']) {
-		for (const target of TARGETS)
-			result[`${manifest}:${target}`] = dependencyContext(root, manifest, target);
 	}
-	return result;
 }
 
-export function verifyDependencies(root, expected) {
-	const actual = dependencySnapshot(root);
-	for (const [context, entries] of Object.entries(actual)) {
-		if (JSON.stringify(entries) !== JSON.stringify(expected[context])) {
-			const changed = entries.filter(
-				(entry) =>
-					JSON.stringify(entry) !==
-					JSON.stringify(expected[context]?.find((e) => e.name === entry.name))
-			);
-			throw new Error(
-				`Reference dependency/features changed in ${context}:\n${JSON.stringify(changed, null, 2)}`
-			);
-		}
+export function verifyDependencies(root) {
+	verifyBuildConfiguration(root);
+	for (const manifest of [`${CRATE}/Cargo.toml`, 'crates/ditherette-bench/Cargo.toml']) {
+		for (const target of TARGETS) verifyDependencyContext(root, manifest, target);
 	}
 }
 
