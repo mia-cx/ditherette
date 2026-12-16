@@ -267,9 +267,8 @@ function captured(input: Normalized, data: Uint8Array): DitherAndQuantizeRequest
 	return {
 		version: 1,
 		source: { width: input.sourceWidth, height: input.sourceHeight, data },
-		palette: input.palette.map(
-			(code): PaletteEntry =>
-				code === TRANSPARENT_CODE ? { kind: 'transparent' } : { kind: 'color', rgb: rgb(code) }
+		palette: input.palette.map((code): PaletteEntry =>
+			code === TRANSPARENT_CODE ? { kind: 'transparent' } : { kind: 'color', rgb: rgb(code) }
 		),
 		matching: matchingModes[input.matching] as Matching,
 		alpha:

@@ -278,8 +278,7 @@ function settle(source: ImageData, key: string, outcome: Uint32Array | Error) {
  */
 /** The running session's measure call; `undefined` before `startLiveEffects` or after stop. */
 let session:
-	| { measure(steps: readonly Effect[]): Promise<ReadonlyMap<number, MeasuredFit>> }
-	| undefined;
+	{ measure(steps: readonly Effect[]): Promise<ReadonlyMap<number, MeasuredFit>> } | undefined;
 
 /**
  * Measure the enabled palette-fit steps in the effects worker for the export event. Resolves

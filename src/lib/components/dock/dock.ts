@@ -151,9 +151,11 @@ function mainGroup(api: DockviewApi, main: string | undefined) {
 	if (docked && !isFloating(docked)) return docked;
 	return api.groups
 		.filter((candidate) => !isFloating(candidate))
-		.reduce<
-			IDockviewGroupPanel | undefined
-		>((widest, candidate) => (!widest || candidate.api.width > widest.api.width ? candidate : widest), undefined);
+		.reduce<IDockviewGroupPanel | undefined>(
+			(widest, candidate) =>
+				!widest || candidate.api.width > widest.api.width ? candidate : widest,
+			undefined
+		);
 }
 
 function remember(group: IDockviewGroupPanel, collapse: Collapse) {

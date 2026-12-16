@@ -140,11 +140,10 @@ export function capturedEffects(
 		source,
 		effects: JSON.parse(input.effects.json) as Effect[],
 		context: {
-			palette: (input.palette ?? []).map(
-				(code): PaletteEntry =>
-					code === TRANSPARENT_CODE
-						? { kind: 'transparent' }
-						: { kind: 'color', rgb: [(code >>> 16) & 255, (code >>> 8) & 255, code & 255] }
+			palette: (input.palette ?? []).map((code): PaletteEntry =>
+				code === TRANSPARENT_CODE
+					? { kind: 'transparent' }
+					: { kind: 'color', rgb: [(code >>> 16) & 255, (code >>> 8) & 255, code & 255] }
 			),
 			space: input.space < 0 ? undefined : (spaces[input.space] as WorkingSpace)
 		},

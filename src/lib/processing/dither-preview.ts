@@ -22,8 +22,7 @@ const GRADIENT_STOPS = [
 
 export type DitherPreviewRequest = { id: number; params: DitherPreviewParams; size: number };
 export type DitherPreviewResponse = { id: number } & (
-	| { pixels: Uint8ClampedArray }
-	| { error: string }
+	{ pixels: Uint8ClampedArray } | { error: string }
 );
 
 /**

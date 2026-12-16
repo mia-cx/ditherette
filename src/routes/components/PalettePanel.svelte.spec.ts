@@ -61,7 +61,7 @@ const pixelText = (colourName: string) =>
 		?.textContent?.trim();
 
 it('shows per-colour pixel counts and a dash while the output is out of date', async () => {
-	render(PalettePanel);
+	await render(PalettePanel);
 	await expect
 		.element(page.getByText('Pixels', { exact: true }), { timeout: 10_000 })
 		.toBeInTheDocument();
@@ -115,7 +115,7 @@ it('scrolls only its own list in a narrow panel, never the panel around it', asy
 	host.style.cssText = 'width: 358px; height: 400px; overflow: auto';
 	document.body.appendChild(host);
 	try {
-		const { container } = render(PalettePanel, { fillHeight: true }, { baseElement: host });
+		const { container } = await render(PalettePanel, { fillHeight: true }, { baseElement: host });
 		container.style.height = '100%';
 		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 		expect(host.scrollHeight).toBeLessThanOrEqual(host.clientHeight);
@@ -138,7 +138,7 @@ it.each([276, 358, 376, 600])(
 		host.style.height = '700px';
 		document.body.appendChild(host);
 		try {
-			render(PalettePanel, { fillHeight: true }, { baseElement: host });
+			await render(PalettePanel, { fillHeight: true }, { baseElement: host });
 			await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 
 			const black = palette[0]!;
@@ -269,7 +269,7 @@ describe('matte key across palette switches', () => {
 		customPalettes.set([oldCopy]);
 		activePaletteName.set('Old copy');
 		outputSettings.set({ ...outputSettings.get(), alphaMode: 'matte', matteKey: '#10AE82' });
-		render(PalettePanel);
+		await render(PalettePanel);
 		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 
 		await openTransparentSettings();
@@ -293,7 +293,7 @@ describe('matte key across palette switches', () => {
 		customPalettes.set([oldCopy]);
 		activePaletteName.set(WPLACE_PALETTE_NAME);
 		outputSettings.set({ ...outputSettings.get(), alphaMode: 'matte', matteKey: '#10AEA6' });
-		render(PalettePanel);
+		await render(PalettePanel);
 		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 
 		await switchPreset('Old copy');
@@ -317,7 +317,7 @@ describe('matte key across palette switches', () => {
 		customPalettes.set([bothTeals]);
 		activePaletteName.set('Both teals');
 		outputSettings.set({ ...outputSettings.get(), alphaMode: 'matte', matteKey: '#10AE82' });
-		render(PalettePanel);
+		await render(PalettePanel);
 		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 
 		await page.getByRole('checkbox', { name: 'Visible: Old teal' }).click();
@@ -332,7 +332,7 @@ describe('matte key across palette switches', () => {
 	it('falls back to the colour nearest corrected Teal when it is hidden', async () => {
 		activePaletteName.set(WPLACE_PALETTE_NAME);
 		outputSettings.set({ ...outputSettings.get(), alphaMode: 'matte', matteKey: '#10AE82' });
-		render(PalettePanel);
+		await render(PalettePanel);
 		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
 		setPaletteColorEnabled('#10AEA6', false, WPLACE_PALETTE_NAME);
 

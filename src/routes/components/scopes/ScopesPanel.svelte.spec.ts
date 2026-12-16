@@ -37,7 +37,7 @@ beforeEach(() => {
 
 it('loads old saved settings: Source and Output pressed, Effects not', async () => {
 	sourceImageData.set(blackWhite);
-	render(ScopesPanel);
+	await render(ScopesPanel);
 	await expect.poll(() => pressed('Source')).toBe('true');
 	await expect.poll(() => pressed('Output')).toBe('true');
 	await expect.poll(() => pressed('Effects')).toBe('false');
@@ -45,7 +45,7 @@ it('loads old saved settings: Source and Output pressed, Effects not', async () 
 
 it('turning Effects on with both shown drops the least recently turned on', async () => {
 	sourceImageData.set(blackWhite);
-	render(ScopesPanel);
+	await render(ScopesPanel);
 	await expect.poll(() => pressed('Source')).toBe('true');
 	await page.getByRole('button', { name: 'Effects', exact: true }).click();
 	// Source was the earlier of the saved two, so it drops.
@@ -60,7 +60,7 @@ it('shows the Effects stage clipping shares with no effect on', async () => {
 		...uiSettings.get(),
 		scopes: { ...uiSettings.get().scopes!, effects: true, source: false, output: false }
 	});
-	render(ScopesPanel);
+	await render(ScopesPanel);
 	await expect.element(page.getByText('Effects clipping')).toBeInTheDocument();
 	await expect.element(page.getByText('Black 33%')).toBeInTheDocument();
 	await expect.element(page.getByText('White 33%')).toBeInTheDocument();
@@ -78,7 +78,7 @@ it('dims and hides values for stale results until the current key arrives', asyn
 	effectsIndex.set({ source, pixels, count: 1 });
 	// Results for an older settings key: a stand-in, never current.
 	compiledEffects.set({ source, key: 'stale', results: new Uint32Array([0xffffff]) });
-	render(ScopesPanel);
+	await render(ScopesPanel);
 	await expect.element(page.getByText('Updating…').first()).toBeInTheDocument();
 	await expect.element(page.getByText('Black —').first()).toBeInTheDocument();
 	// The current key's results arrive: values replace the dashes.

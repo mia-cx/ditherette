@@ -51,7 +51,7 @@ beforeEach(() => {
 it('keeps the Source canvas mounted while its index is loaded, hidden when nothing draws', async () => {
 	expect(document.createElement('canvas').getContext('webgl2')).not.toBeNull();
 	const spy = vi.spyOn(WebGL2RenderingContext.prototype, 'texImage2D');
-	render(ComparisonPreview, { hasImage: true });
+	await render(ComparisonPreview, { hasImage: true });
 	const layer = addEffect('exposure');
 	const source = sourceImageData.get()!;
 	effectsIndex.set({ source, pixels: new Uint32Array(WIDTH * HEIGHT), count: 1 });
