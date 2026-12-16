@@ -62,7 +62,7 @@ describe('encodeIndexedPng', () => {
 		};
 		const png = await bytes(encodeIndexedPng(image));
 		const chunks = new Map<string, Uint8Array>();
-		for (let offset = 8; offset < png.length; ) {
+		for (let offset = 8; offset < png.length;) {
 			const length = new DataView(png.buffer).getUint32(offset);
 			const name = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
 			const end = offset + 8 + length;

@@ -38,9 +38,8 @@ describe('scopes', () => {
 	});
 
 	it('keeps every pixel of a wide image within the sample budget', () => {
-		const pixels = Array.from(
-			{ length: 2000 },
-			(_, x): Pixel => (x === 1999 ? [0, 0, 255, 255] : [255, 0, 0, 255])
+		const pixels = Array.from({ length: 2000 }, (_, x): Pixel =>
+			x === 1999 ? [0, 0, 255, 255] : [255, 0, 0, 255]
 		);
 		const samples = sampleSource(row(...pixels));
 		expect(samples.count).toBe(2000);

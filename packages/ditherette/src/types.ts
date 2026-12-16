@@ -3,10 +3,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 /** Independent row bands retain global coordinates. Diffusion keeps its continuous scan. */
 export type TilingPolicy =
-	| boolean
-	| 'auto'
-	| 'disabled'
-	| { readonly height: number; readonly workers?: number };
+	boolean | 'auto' | 'disabled' | { readonly height: number; readonly workers?: number };
 
 /** Scalar is the default. Preferred threads fall back after failed capability checks or pool initialization. */
 export interface CpuInitOptions {
@@ -133,13 +130,7 @@ export interface QuantizeRequest {
 
 /** Reversible working coordinates are independent of the palette-matching metric. */
 export type WorkingSpace =
-	| 'srgb'
-	| 'linear-rgb'
-	| 'oklab'
-	| 'oklch'
-	| 'cielab'
-	| 'cielch'
-	| 'ycbcr';
+	'srgb' | 'linear-rgb' | 'oklab' | 'oklch' | 'cielab' | 'cielch' | 'ycbcr';
 
 /**
  * Palette-free fields supported by this checkpoint. Seeds are unsigned 32-bit integers.
@@ -247,15 +238,7 @@ export type CurvePoints = readonly (readonly [number, number])[];
 
 /** Colour models available to channel-based effects. */
 export type ColourModel =
-	| 'srgb'
-	| 'linear-rgb'
-	| 'hsl'
-	| 'hsv'
-	| 'oklab'
-	| 'oklch'
-	| 'cielab'
-	| 'cielch'
-	| 'ycbcr';
+	'srgb' | 'linear-rgb' | 'hsl' | 'hsv' | 'oklab' | 'oklch' | 'cielab' | 'cielch' | 'ycbcr';
 
 /** A model-specific channel. The model discriminant rejects invalid channel pairs. */
 export type ColourChannel =

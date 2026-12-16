@@ -125,8 +125,7 @@
 	const PUSH_PIXELS = 200;
 	/** The picked point: its curve, its index or grid cell, and its value when the pick began. */
 	let grabbed:
-		| { curve: number; point: number; y: number; cell?: { row: number; column: number } }
-		| undefined;
+		{ curve: number; point: number; y: number; cell?: { row: number; column: number } } | undefined;
 	const picker: CurvePicker = {
 		pick(rgb) {
 			if (!curve) return;

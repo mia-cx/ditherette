@@ -221,7 +221,7 @@ export async function decodePng(
 	}
 	const chunks = new Map<string, Uint8Array<ArrayBuffer>>();
 	const imageData: Uint8Array<ArrayBuffer>[] = [];
-	for (let offset = PNG_SIGNATURE.length; offset + 8 <= bytes.length; ) {
+	for (let offset = PNG_SIGNATURE.length; offset + 8 <= bytes.length;) {
 		const length = readU32(bytes, offset);
 		const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
 		const data = bytes.subarray(offset + 8, offset + 8 + length);
