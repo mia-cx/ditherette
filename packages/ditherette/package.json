@@ -43,7 +43,7 @@
 		"test:release": "node --test scripts/release.test.mjs"
 	},
 	"devDependencies": {
-		"playwright": "1.65.2",
+		"playwright": "1.66.0",
 		"typescript": "6.0.3"
 	}
 }
