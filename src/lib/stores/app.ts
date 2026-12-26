@@ -38,7 +38,8 @@ export const outputSettings = persistentJSON<OutputSettings>('ditherette:output'
 	alphaThreshold: 0,
 	matteKey: '#FFFFFF',
 	autoSizeOnUpload: false,
-	scaleFactor: 1
+	scaleFactor: 1,
+	stretch: 1
 });
 
 /** Whether exports post the anonymous settings-and-measurements event. */

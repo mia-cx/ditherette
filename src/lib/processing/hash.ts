@@ -69,7 +69,6 @@ function outputIdentity(output: OutputSettings): JsonValue {
 	return {
 		width: output.width,
 		height: output.height,
-		lockAspect: output.lockAspect,
 		resize: output.resize,
 		alphaMode: output.alphaMode,
 		alphaThreshold: output.alphaThreshold,

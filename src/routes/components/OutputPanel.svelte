@@ -1,12 +1,20 @@
 <script lang="ts">
 	import AnchorPicker from './AnchorPicker.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
 	import { Input } from '$lib/components/ui/input';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
 	import { RESIZE_MODES } from './output-options';
 	import { outputSettings, sourceMeta, updateOutputSettings } from '$lib/stores/app';
-	import { clampOutputScale, fitOutputSizeToBounds } from '$lib/processing/types';
+	import {
+		clampOutputScale,
+		clampOutputSide,
+		fitOutputSizeToBounds,
+		scaledOutputSize
+	} from '$lib/processing/types';
+	import LinkIcon from 'phosphor-svelte/lib/LinkSimple';
+	import LinkBreakIcon from 'phosphor-svelte/lib/LinkSimpleBreak';
 
 	type Props = {
 		hasImage?: boolean;
@@ -25,12 +33,14 @@
 	let scaleFactor = $state<number>(initial.scaleFactor ?? 1);
 
 	const resizeLabel = $derived(RESIZE_MODES.find((r) => r.id === resize)?.label ?? 'Resize');
-	const baseDimensions = $derived.by(() => {
-		const crop = $outputSettings.crop;
-		if (crop) return { width: Math.max(1, crop.width), height: Math.max(1, crop.height) };
-		if ($sourceMeta) return { width: $sourceMeta.width, height: $sourceMeta.height };
-		return undefined;
-	});
+	const lockAspect = $derived($outputSettings.lockAspect);
+	const stretch = $derived($outputSettings.stretch ?? 1);
+	/** What the output is made from: the crop, or the whole source. */
+	const source = $derived($outputSettings.crop ?? $sourceMeta);
+	/** The source with its stretch applied, whose proportions every scale keeps. */
+	const baseDimensions = $derived(
+		source && { width: source.width * stretch, height: source.height }
+	);
 	const enforcedAspectRatio = $derived(
 		baseDimensions
 			? validRatio(baseDimensions.width, baseDimensions.height)
@@ -63,7 +73,6 @@
 		updateOutputSettings({
 			width: clamped.width,
 			height: clamped.height,
-			lockAspect: true,
 			resize,
 			autoSizeOnUpload: false,
 			scaleFactor
@@ -98,11 +107,7 @@
 	}
 
 	function dimensionsForScale(value: number) {
-		const nextScale = clampScale(value);
-		const base = baseDimensions ?? { width, height };
-		const nextWidth = Math.max(1, Math.round(base.width * nextScale));
-		const nextHeight = Math.max(1, Math.round(base.height * nextScale));
-		return fitOutputSizeToBounds(nextWidth, nextHeight);
+		return scaledOutputSize(baseDimensions ?? { width, height }, value);
 	}
 
 	function setScale(value: number) {
@@ -113,12 +118,33 @@
 		height = dimensions.height;
 	}
 
+	/** Lock the output to its source's proportions, dropping any stretch, or let each side move alone. */
+	function toggleAspectLock() {
+		updateOutputSettings(lockAspect ? { lockAspect: false } : { lockAspect: true, stretch: 1 });
+	}
+
+	/** Size the sides independently: `nextScale` sets the height, and the stretch makes up the width. */
+	function setSides(nextWidth: number, nextHeight: number, nextScale: number) {
+		if (!source) return;
+		updateOutputSettings({
+			width: nextWidth,
+			height: nextHeight,
+			scaleFactor: nextScale,
+			stretch: nextWidth / (source.width * nextScale)
+		});
+	}
+
 	function setWidth(value: number) {
+		if (!lockAspect) return setSides(clampOutputSide(value, height), height, scaleFactor);
 		const dimensions = dimensionsForAspect(value, enforcedAspectRatio);
 		setScale(factorFromDimensions(dimensions.width, dimensions.height));
 	}
 
 	function setHeight(value: number) {
+		if (!lockAspect) {
+			const nextHeight = clampOutputSide(value, width);
+			return setSides(width, nextHeight, nextHeight / (source?.height ?? nextHeight));
+		}
 		const safeHeight = Math.max(1, Math.round(value || 1));
 		const nextWidth = Math.max(1, Math.round(safeHeight * enforcedAspectRatio));
 		setScale(factorFromDimensions(nextWidth, safeHeight));
@@ -177,7 +203,7 @@
 		</div>
 
 		<div class="grid gap-2">
-			<div class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
+			<div class="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-2">
 				<Label for="out-width" class="text-xs text-muted-foreground">Width</Label>
 				<div class="relative">
 					<Input
@@ -191,15 +217,17 @@
 						value={width}
 						disabled={!hasImage}
 						onkeydown={commitOnEnter}
-						onchange={(event) => setWidth(Number((event.currentTarget as HTMLInputElement).value))}
+						onchange={(event) => {
+							const input = event.currentTarget as HTMLInputElement;
+							setWidth(input.valueAsNumber);
+							input.value = String(width);
+						}}
 					/>
 					<span
 						class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-muted-foreground"
 						>px</span
 					>
 				</div>
-			</div>
-			<div class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
 				<Label for="out-height" class="text-xs text-muted-foreground">Height</Label>
 				<div class="relative">
 					<Input
@@ -213,13 +241,29 @@
 						value={height}
 						disabled={!hasImage}
 						onkeydown={commitOnEnter}
-						onchange={(event) => setHeight(Number((event.currentTarget as HTMLInputElement).value))}
+						onchange={(event) => {
+							const input = event.currentTarget as HTMLInputElement;
+							setHeight(input.valueAsNumber);
+							input.value = String(height);
+						}}
 					/>
 					<span
 						class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-muted-foreground"
 						>px</span
 					>
 				</div>
+				<Button
+					size="icon-sm"
+					variant={lockAspect ? 'secondary' : 'ghost'}
+					class="col-start-3 row-span-2 row-start-1"
+					aria-label="Lock aspect ratio"
+					title="Lock aspect ratio"
+					aria-pressed={lockAspect}
+					disabled={!hasImage}
+					onclick={toggleAspectLock}
+				>
+					{#if lockAspect}<LinkIcon weight="bold" />{:else}<LinkBreakIcon weight="bold" />{/if}
+				</Button>
 			</div>
 			<div class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
 				<Label for="resize-mode" class="text-xs text-muted-foreground">Resample</Label>

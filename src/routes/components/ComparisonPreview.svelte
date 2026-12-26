@@ -26,7 +26,7 @@
 		supportsWebGL2
 	} from '$lib/processing/effects-view.svelte';
 	import { effectsIndex, shownMask } from '$lib/processing/live-effects';
-	import type { CropRect } from '$lib/processing/types';
+	import { scaledOutputSize, type CropRect } from '$lib/processing/types';
 	import {
 		outputPreview,
 		outputSettings,
@@ -132,6 +132,7 @@
 	let viewOriginY = $state(safeNumber(initialPreviewSettings.originY, 0));
 	let layoutVersion = $state(0);
 
+	const stretch = $derived($outputSettings.stretch ?? 1);
 	const zoomLabel = $derived(`${Math.round(zoom * 100)}%`);
 	const sizeLabel = $derived(
 		$processedImage
@@ -310,7 +311,9 @@
 	}
 
 	function setFittedView(pane: HTMLElement, width: number, height: number) {
-		zoom = clampZoom(baseScale(pane, width, height) * pixelRatio());
+		// A widened output needs more room than its source.
+		const shownWidth = width * Math.max(1, stretch);
+		zoom = clampZoom(baseScale(pane, shownWidth, height) * pixelRatio());
 		const frame = zoomFrameSize(width, height);
 		lockedFrameWidth = frame.width;
 		lockedFrameHeight = frame.height;
@@ -359,7 +362,19 @@
 		return { width: frameHeight * (width / height), height: frameHeight };
 	}
 
+	/**
+	 * Where an image of this size sits in `pane`, in CSS pixels, after zoom and pan. The Output and
+	 * A/B panes show the output's stretch, widened about the image's centre so every pane stays
+	 * centred on the same point.
+	 */
 	function fitFrame(pane: HTMLElement | undefined, width: number, height: number) {
+		const frame = unstretchedFrame(pane, width, height);
+		if (pane !== sideOutputPane && pane !== revealPane) return frame;
+		const stretched = frame.width * stretch;
+		return { ...frame, left: frame.left - (stretched - frame.width) / 2, width: stretched };
+	}
+
+	function unstretchedFrame(pane: HTMLElement | undefined, width: number, height: number) {
 		if (!pane) return { left: 0, top: 0, width: 0, height: 0 };
 		const frame = zoomFrameSize(width, height);
 		if (lockedFrameWidth !== undefined && lockedFrameHeight !== undefined) {
@@ -382,7 +397,7 @@
 		const pane = activePreviewPane();
 		const focus = viewFocusRect();
 		if (!pane || !focus) return undefined;
-		const frame = fitFrame(pane, focus.width, focus.height);
+		const frame = unstretchedFrame(pane, focus.width, focus.height);
 		if (!frame.width || !frame.height) return undefined;
 		return {
 			sourceX: focus.x + ((pane.clientWidth / 2 - frame.left) / frame.width) * focus.width,
@@ -456,9 +471,12 @@
 	}
 
 	function outputFrame(pane: HTMLElement | undefined, width: number, height: number) {
-		const crop = appliedCrop();
-		if (crop) return cropFrame(pane, crop);
-		return fitFrame(pane, width, height);
+		// The output sits centred on what it was made from, in its own proportions: rounding a small
+		// size moves them off the source's, and its pixels should stay square.
+		const source = viewFocusSize() ?? { width, height };
+		const frame = fitFrame(pane, source.width, source.height);
+		const ownWidth = frame.height * (width / height);
+		return { ...frame, left: frame.left + (frame.width - ownWidth) / 2, width: ownWidth };
 	}
 
 	function outputMediaStyle(
@@ -774,7 +792,7 @@
 		const bounds = pane.getBoundingClientRect();
 		const cursorX = clientX - bounds.left;
 		const cursorY = clientY - bounds.top;
-		const currentFrame = fitFrame(pane, size.width, size.height);
+		const currentFrame = unstretchedFrame(pane, size.width, size.height);
 		const relativeX = (cursorX - currentFrame.left) / currentFrame.width;
 		const relativeY = (cursorY - currentFrame.top) / currentFrame.height;
 		zoom = clampZoom(nextZoom);
@@ -857,12 +875,9 @@
 	async function applyCrop() {
 		const crop = normalizeCrop(activeCrop!);
 		const anchor = currentViewAnchor();
-		const scaleFactor = $outputSettings.scaleFactor ?? 1;
 		updateOutputSettings({
 			crop,
-			width: Math.max(1, Math.round(crop.width * scaleFactor)),
-			height: Math.max(1, Math.round(crop.height * scaleFactor)),
-			scaleFactor,
+			...scaledOutputSize(crop, $outputSettings.scaleFactor ?? 1, $outputSettings.stretch),
 			autoSizeOnUpload: false
 		});
 		cropDraft = undefined;

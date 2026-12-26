@@ -135,3 +135,41 @@ it.each([
 		expect(image.indices.byteLength).toBe(side * side);
 	}
 );
+
+it.each([
+	{ stretch: 1, output: { width: 2, height: 1 }, shown: { left: 25, width: 200 } },
+	{ stretch: 3, output: { width: 5, height: 1 }, shown: { left: -125, width: 500 } }
+])(
+	'keeps output pixels square and centred at stretch $stretch when rounding moves the proportions',
+	async ({ stretch, output, shown }) => {
+		// A 3×2 source shown 150×100, at half scale.
+		sourceImageData.set(undefined);
+		sourceMeta.set({ name: 'tiny.png', width: 3, height: 2, type: 'image/png', updatedAt: 1 });
+		outputSettings.set({ ...outputSettings.get(), scaleFactor: 0.5, stretch, crop: undefined });
+		previewSettings.set({
+			mode: 'side-by-side',
+			zoom: 50,
+			frameWidth: 150,
+			frameHeight: 100,
+			originX: 50,
+			originY: 0
+		});
+		processedImage.set({
+			...output,
+			indices: new Uint8Array(output.width * output.height),
+			palette: [
+				{ name: 'Ink', key: '#000000', rgb: { r: 0, g: 0, b: 0 }, kind: 'free', enabled: true }
+			],
+			transparentIndex: -1,
+			warnings: [],
+			settingsHash: 'square-pixels',
+			updatedAt: 1
+		});
+		await render(ComparisonPreview, { hasImage: true });
+		const style = () =>
+			document.querySelector<HTMLCanvasElement>('canvas[aria-label="Processed dithered output"]')
+				?.style;
+		await expect.poll(() => style()?.width).toBe(`${shown.width}px`);
+		expect(style()).toMatchObject({ left: `${shown.left}px`, height: '100px' });
+	}
+);

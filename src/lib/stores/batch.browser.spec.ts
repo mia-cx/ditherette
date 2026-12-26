@@ -173,3 +173,30 @@ it('places every image in a group from one image placed on the map', async () =>
 	expect(loadPositions({ 'elsewhere/9': { x: 0, y: 0 } }).placed).toBe(0);
 	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 326_433, y: 1_784_356 });
 });
+
+it('stretches every following image, and spaces its group by the same amount', async () => {
+	await openBatch([await png('rooms/1.png'), await png('rooms/2.png', 8, 6)]);
+	loadPositions({ 'rooms/1': { x: 0, y: 0 }, 'rooms/2': { x: 100, y: 50 } });
+	const [first, second] = batch.get()!.items;
+	anchorSelected(wplaceFile('1', '', { width: 4, height: 2 }, { x: 1000, y: 1000 }));
+	updateOutputSettings({ lockAspect: false, scaleFactor: 2, stretch: 1.5 });
+
+	await selectBatchItem(second!.id);
+	expect(outputSettings.get()).toMatchObject({ width: 24, height: 12, lockAspect: false });
+	expect(canvasOrigin(second!, batch.get()!)).toEqual({ x: 1300, y: 1100 });
+	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 1000, y: 1000 });
+});
+
+it("drops an image's own stretch when the folder locks the aspect ratio again", async () => {
+	await openBatch([await png('rooms/1.png'), await png('rooms/2.png')]);
+	const [first, second] = batch.get()!.items;
+	updateOutputSettings({ lockAspect: false, scaleFactor: 1 });
+	await selectBatchItem(second!.id);
+	setOwnSettings(true);
+	updateOutputSettings({ stretch: 2 });
+	await selectBatchItem(first!.id);
+	updateOutputSettings({ lockAspect: true, stretch: 1 });
+
+	await selectBatchItem(second!.id);
+	expect(outputSettings.get()).toMatchObject({ width: 4, height: 2, lockAspect: true });
+});

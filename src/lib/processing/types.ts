@@ -97,13 +97,18 @@ export type EnabledPaletteColor = PaletteColor & { enabled: true };
 export type OutputSettings = {
 	width: number;
 	height: number;
+	/** Whether the output keeps the proportions of its source or crop. */
 	lockAspect: boolean;
 	resize: ResizeId;
 	alphaMode: AlphaMode;
 	alphaThreshold: number;
 	matteKey: string;
 	autoSizeOnUpload: boolean;
+	/** Output pixels per source pixel: down the image always, and across it before `stretch`. */
 	scaleFactor: number;
+	/** Extra scale across the image, so 2 makes it twice as wide. 1 while the aspect ratio is locked;
+	 * absent in settings saved before stretching existed, which also means 1. */
+	stretch?: number;
 	/** Which part of the source stays pinned when the aspect ratio changes; area ignores it.
 	 * Absent in settings saved before anchors existed, which means centre. */
 	anchor?: ResizeAnchor;
@@ -263,6 +268,29 @@ export function clampOutputScale(value: number, width: number, height: number): 
 		MAX_OUTPUT_SIDE / height,
 		Math.sqrt(MAX_OUTPUT_PIXELS / (width * height))
 	);
+}
+
+/**
+ * The output size of a source or crop at `scale`, widened by `stretch`, and the scale that size
+ * really has once the output limits apply.
+ */
+export function scaledOutputSize(
+	base: { width: number; height: number },
+	scale: number,
+	stretch = 1
+) {
+	const width = base.width * stretch;
+	const scaleFactor = clampOutputScale(scale, width, base.height);
+	const size = fitOutputSizeToBounds(
+		Math.max(1, Math.round(width * scaleFactor)),
+		Math.max(1, Math.round(base.height * scaleFactor))
+	);
+	return { width: size.width, height: size.height, scaleFactor };
+}
+
+/** Limit one output side, typed on its own, so the other side can keep its length. */
+export function clampOutputSide(value: number, otherSide: number) {
+	return Math.min(clampOutputDimension(value), Math.floor(MAX_OUTPUT_PIXELS / otherSide));
 }
 
 export function validateSourceImageSize(width: number, height: number) {

@@ -25,7 +25,7 @@ import {
 	scheduleProcessing,
 	type ProcessingLead
 } from './client';
-import { clampOutputScale, fitOutputSizeToBounds } from './types';
+import { scaledOutputSize } from './types';
 import { validateSourceBlob } from './image-metadata';
 import type { SourceImageRecord } from './types';
 
@@ -93,17 +93,12 @@ export async function setSourceFile(file: File) {
 	await throwIfSourceSuperseded(generation, record);
 	setSourceMetadata(record);
 	const settings = outputSettings.get();
-	const scaleFactor = clampOutputScale(settings.scaleFactor ?? 1, decoded.width, decoded.height);
-	const size = fitOutputSizeToBounds(
-		Math.max(1, Math.round(decoded.width * scaleFactor)),
-		Math.max(1, Math.round(decoded.height * scaleFactor))
-	);
+	// A stretch or crop fits one image, so a new source starts whole and in proportion.
 	updateOutputSettings({
 		...settings,
-		width: size.width,
-		height: size.height,
+		...scaledOutputSize(decoded, settings.scaleFactor ?? 1),
 		lockAspect: true,
-		scaleFactor,
+		stretch: 1,
 		crop: undefined
 	});
 	processedImage.set(undefined);
