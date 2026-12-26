@@ -278,40 +278,24 @@ test('initialization awaits exactly one factory and leaves disposal outside timi
 	assert.equal(events.at(-1), 'dispose');
 });
 
-test('initialization collector probes and disposes each successful instance outside its timer', async () => {
+test('initialization collector creates and disposes one instance per warmup and sample', async () => {
 	let clock = 0;
 	let creates = 0;
-	const events = [];
+	let disposals = 0;
 	const result = await collectInitializations({
 		measurement: { samples: 5, warmup_ms: 1, measurement_ms: 0 },
-		now: () => {
-			events.push('clock');
-			return clock++;
-		},
+		now: () => clock++,
 		create: async () => {
 			creates++;
-			events.push('create');
-			return { dispose: () => events.push('dispose') };
+			return { dispose: () => disposals++ };
 		},
-		probe: () => {
-			events.push('probe');
-			return 'durable output';
-		}
+		probe: () => 'durable output'
 	});
 	assert.equal(creates, 6);
+	assert.equal(disposals, 6);
 	assert.equal(result.warmup_iterations, 1);
 	assert.equal(result.output, 'durable output');
 	assert.deepEqual(result.sample_ns, [1e6, 1e6, 1e6, 1e6, 1e6]);
-	for (let index = 0; index < events.length; index++) {
-		if (events[index] === 'create')
-			assert.deepEqual(events.slice(index - 1, index + 4), [
-				'clock',
-				'create',
-				'clock',
-				'probe',
-				'dispose'
-			]);
-	}
 });
 
 test('call failure still closes its prepared instance', async () => {

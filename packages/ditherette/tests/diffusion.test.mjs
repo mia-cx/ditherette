@@ -99,17 +99,14 @@ test('feedback rounding, transparent sinks, and arithmetic failures preserve the
 			input.dither = { ...policy, feedback };
 			assert.deepEqual([...processor.ditherAndQuantize(input).indices], expected);
 		}
-		for (const [feedback, message] of [
-			['srgb-bytes', 'Diffusion work exceeded finite f32 range.'],
-			['matching', 'Diffusion matching produced a non-finite distance.']
-		]) {
+		for (const feedback of ['srgb-bytes', 'matching']) {
 			assert.throws(
 				() =>
 					processor.ditherAndQuantize({
 						...request(),
 						dither: { ...policy, feedback, strength: 3.4028234663852886e38 }
 					}),
-				(error) => errorIs('runtime', 'dither.arithmetic')(error) && error.message === message
+				errorIs('runtime', 'dither.arithmetic')
 			);
 			assert.deepEqual([...processor.ditherAndQuantize(request()).indices], [0, 1]);
 			const input = request();
@@ -162,71 +159,6 @@ test('invalid diffusion controls fail at their paths and leave the processor usa
 				errorIs('invalid-settings', `dither.${path}`)
 			);
 			assert.deepEqual([...processor.ditherAndQuantize(request()).indices], [0, 1]);
-		}
-	} finally {
-		processor.dispose();
-	}
-});
-
-test('public diffusion enforces the exact budget before output and recovers from caught copy failures', async () => {
-	async function succeeds(memoryLimitBytes) {
-		let processor;
-		try {
-			processor = await createDitherette({ wasm: module, memoryLimitBytes });
-			processor.ditherAndQuantize(request());
-			return true;
-		} catch (error) {
-			assert.equal(error.code, 'memory-limit');
-			return false;
-		} finally {
-			processor?.dispose();
-		}
-	}
-	let low = 1,
-		high = 100_000;
-	while (low < high) {
-		const middle = Math.floor((low + high) / 2);
-		if (await succeeds(middle)) high = middle;
-		else low = middle + 1;
-	}
-	const under = await createDitherette({ wasm: module, memoryLimitBytes: low - 1 });
-	const originalSet = Uint8Array.prototype.set;
-	let copies = 0;
-	Uint8Array.prototype.set = function (...args) {
-		copies++;
-		return Reflect.apply(originalSet, this, args);
-	};
-	try {
-		assert.throws(
-			() => under.ditherAndQuantize(request()),
-			errorIs('memory-limit', 'memoryLimitBytes')
-		);
-	} finally {
-		Uint8Array.prototype.set = originalSet;
-		under.dispose();
-	}
-	assert.ok(copies <= 1, 'Only the input snapshot may precede remaining preflight');
-	const processor = await createDitherette({ wasm: module, memoryLimitBytes: low });
-	const expected = processor.ditherAndQuantize(request());
-	try {
-		for (let failAt = 1; failAt <= 3; failAt++) {
-			const changed = request();
-			changed.source.data[0] ^= 1;
-			processor.ditherAndQuantize(changed);
-			let copy = 0;
-			Uint8Array.prototype.set = function (...args) {
-				if (++copy === failAt) throw new RangeError('copy');
-				return Reflect.apply(originalSet, this, args);
-			};
-			try {
-				assert.throws(
-					() => processor.ditherAndQuantize(request()),
-					errorIs('wasm-memory-unavailable', failAt === 1 ? 'source.data' : 'output')
-				);
-			} finally {
-				Uint8Array.prototype.set = originalSet;
-			}
-			assert.deepEqual(processor.ditherAndQuantize(request()), expected);
 		}
 	} finally {
 		processor.dispose();

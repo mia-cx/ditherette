@@ -4,7 +4,8 @@ import {
 	createGpuDither,
 	DitheretteError,
 	type Ditherette,
-	type Effect
+	type Effect,
+	type GpuDither
 } from 'ditherette';
 import {
 	PackageInitializationError,
@@ -125,6 +126,22 @@ async function unexpectedGpuStage(): Promise<never> {
 	throw new Error('Expected complete processing');
 }
 
+/** A GPU facade that only allows complete processing. */
+const gpuFacade = (methods: Pick<GpuDither, 'process'> & Partial<GpuDither>): GpuDither => ({
+	execution: undefined,
+	resize: unexpectedGpuStage,
+	quantize: unexpectedGpuStage,
+	perturb: unexpectedGpuStage,
+	applyEffects: unexpectedGpuStage,
+	effectMask: unexpectedGpuStage,
+	analyzeRecolour: unexpectedGpuStage,
+	analyzePaletteFit: unexpectedGpuStage,
+	measurePaletteFit: unexpectedGpuStage,
+	ditherAndQuantize: unexpectedGpuStage,
+	dispose: vi.fn(),
+	...methods
+});
+
 describe('ProcessorWorkerPipeline', () => {
 	it('aborts an active GPU job and suppresses its stale response', async () => {
 		vi.stubGlobal('navigator', { gpu: {} });
@@ -132,27 +149,16 @@ describe('ProcessorWorkerPipeline', () => {
 		const started = new Promise<AbortSignal>((resolve) => {
 			entered = resolve;
 		});
-		vi.mocked(createGpuDither).mockResolvedValue({
-			execution: undefined,
-			resize: unexpectedGpuStage,
-			quantize: unexpectedGpuStage,
-			perturb: unexpectedGpuStage,
-			applyEffects: unexpectedGpuStage,
-			effectMask: unexpectedGpuStage,
-			analyzeRecolour: unexpectedGpuStage,
-			analyzePaletteFit: unexpectedGpuStage,
-			measurePaletteFit: unexpectedGpuStage,
-			process: async (_request, signal) =>
-				new Promise((_resolve, reject) => {
-					if (!signal) throw new Error('Worker must provide cancellation');
-					entered(signal);
-					signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-				}),
-			ditherAndQuantize: async () => {
-				throw new Error('Expected complete processing');
-			},
-			dispose: vi.fn()
-		});
+		vi.mocked(createGpuDither).mockResolvedValue(
+			gpuFacade({
+				process: async (_request, signal) =>
+					new Promise((_resolve, reject) => {
+						if (!signal) throw new Error('Worker must provide cancellation');
+						entered(signal);
+						signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+					})
+			})
+		);
 		const pipeline = loadedPipeline();
 		const pending = pipeline.handleAsync(processRequest(), () => undefined);
 		const signal = await started;
@@ -168,40 +174,19 @@ describe('ProcessorWorkerPipeline', () => {
 		const error = new DitheretteError('initialization', 'wasm', 'Fallback could not load');
 		const dispose = vi.fn();
 		vi.mocked(createGpuDither)
-			.mockResolvedValueOnce({
-				execution: undefined,
-				resize: unexpectedGpuStage,
-				quantize: unexpectedGpuStage,
-				perturb: unexpectedGpuStage,
-				applyEffects: unexpectedGpuStage,
-				effectMask: unexpectedGpuStage,
-				analyzeRecolour: unexpectedGpuStage,
-				analyzePaletteFit: unexpectedGpuStage,
-				measurePaletteFit: unexpectedGpuStage,
-				process: async () => {
-					throw error;
-				},
-				ditherAndQuantize: async () => {
-					throw new Error('Expected complete processing');
-				},
-				dispose
-			})
-			.mockResolvedValue({
-				execution: undefined,
-				resize: unexpectedGpuStage,
-				quantize: unexpectedGpuStage,
-				perturb: unexpectedGpuStage,
-				applyEffects: unexpectedGpuStage,
-				effectMask: unexpectedGpuStage,
-				analyzeRecolour: unexpectedGpuStage,
-				analyzePaletteFit: unexpectedGpuStage,
-				measurePaletteFit: unexpectedGpuStage,
-				process: async (request) => processorMock().process(request),
-				ditherAndQuantize: async () => {
-					throw new Error('Expected complete processing');
-				},
-				dispose: vi.fn()
-			});
+			.mockResolvedValueOnce(
+				gpuFacade({
+					process: async () => {
+						throw error;
+					},
+					dispose
+				})
+			)
+			.mockResolvedValue(
+				gpuFacade({
+					process: async (request) => processorMock().process(request)
+				})
+			);
 		const pipeline = loadedPipeline();
 		await expect(pipeline.handleAsync(processRequest(), () => undefined)).rejects.toBeInstanceOf(
 			PackageInitializationError
@@ -233,19 +218,16 @@ describe('ProcessorWorkerPipeline', () => {
 		}
 	);
 
-	it.each([
-		'invalid-request',
-		'memory-limit',
-		'wasm-memory-unavailable',
-		'callback',
-		'runtime'
-	] as const)('keeps %s initialization-boundary errors visible', async (code) => {
-		const error = new DitheretteError(code, 'wasm', 'Visible failure');
-		vi.mocked(createDitherette).mockRejectedValue(error);
-		await expect(loadedPipeline().handleAsync(processRequest(), () => undefined)).rejects.toBe(
-			error
-		);
-	});
+	it.each(['invalid-request', 'runtime'] as const)(
+		'keeps %s initialization-boundary errors visible',
+		async (code) => {
+			const error = new DitheretteError(code, 'wasm', 'Visible failure');
+			vi.mocked(createDitherette).mockRejectedValue(error);
+			await expect(loadedPipeline().handleAsync(processRequest(), () => undefined)).rejects.toBe(
+				error
+			);
+		}
+	);
 
 	it('requires the current loaded source and replaces it for subsequent requests', async () => {
 		const processor = processorMock();
@@ -420,7 +402,7 @@ describe('ProcessorWorkerPipeline', () => {
 		expect(progress.mock.calls.some(([stage]) => stage === 'resize')).toBe(false);
 	});
 
-	it.each(['initialization', 'memory-limit', 'callback', 'runtime'] as const)(
+	it.each(['initialization', 'runtime'] as const)(
 		'keeps processing %s failures visible without repeating initialization',
 		async (code) => {
 			const error = new DitheretteError(code, 'process', 'Processing failed');

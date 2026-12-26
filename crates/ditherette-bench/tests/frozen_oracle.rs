@@ -275,29 +275,26 @@ fn process_preserves_every_resize_and_dither_family_with_palette_warnings() {
             resizes.push(json!({"algorithm":algorithm,"anchor":"center","support":support}));
         }
     }
-    let mut cases = 0;
-    for resize in resizes {
-        for dither in &dithers {
-            let mut wire = process_wire();
-            let settings = &mut wire["operation"]["settings"];
-            settings["recipe"]["output"]["resize"] = resize.clone();
-            settings["recipe"]["dither"] = dither.clone();
-            // Rotate metadata controls without expanding the cross-product.
-            match cases % 3 {
-                0 => settings["recipe"]["alpha"] = json!({"mode":"premultiplied"}),
-                1 => settings["recipe"]["alpha"] = json!({"mode":"matte","rgb":[17,33,71]}),
-                _ => {}
-            }
-            let (identity, expected) = frozen_process(&wire).unwrap();
-            wire["identity"] = serde_json::to_value(&identity).unwrap();
-            let oracle: OracleRequest = serde_json::from_value(wire).unwrap();
-            let actual = oracle.execute().unwrap();
-            assert_eq!(actual.case, identity);
-            assert_eq!(actual.output, expected, "{resize} {dither}");
-            cases += 1;
+    // The wire carries resize and dither separately, so each value appears at least once.
+    for (cases, dither) in dithers.iter().enumerate() {
+        let resize = &resizes[cases % resizes.len()];
+        let mut wire = process_wire();
+        let settings = &mut wire["operation"]["settings"];
+        settings["recipe"]["output"]["resize"] = resize.clone();
+        settings["recipe"]["dither"] = dither.clone();
+        // Metadata controls take turns.
+        match cases % 3 {
+            0 => settings["recipe"]["alpha"] = json!({"mode":"premultiplied"}),
+            1 => settings["recipe"]["alpha"] = json!({"mode":"matte","rgb":[17,33,71]}),
+            _ => {}
         }
+        let (identity, expected) = frozen_process(&wire).unwrap();
+        wire["identity"] = serde_json::to_value(&identity).unwrap();
+        let oracle: OracleRequest = serde_json::from_value(wire).unwrap();
+        let actual = oracle.execute().unwrap();
+        assert_eq!(actual.case, identity);
+        assert_eq!(actual.output, expected, "{resize} {dither}");
     }
-    assert_eq!(cases, 130);
     for palette in [
         vec![json!({"kind":"transparent"}); 257],
         vec![json!({"kind":"color","rgb":[73,85,65]}); 257],

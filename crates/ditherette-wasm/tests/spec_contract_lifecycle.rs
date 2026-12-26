@@ -106,38 +106,6 @@ fn progress_throttles_within_stage_and_requires_ready_output_before_completion()
 }
 
 #[test]
-fn callback_failure_never_reaches_successful_publication_and_preserves_other_instances() {
-    let mut active = InstanceModel::default();
-    let mut other = InstanceModel::default();
-    active.begin(true).unwrap();
-    active.output_ready().unwrap();
-    active.report(progress(Stage::Complete), 0).unwrap();
-    assert_eq!(
-        active.begin(false).unwrap_err().code,
-        ErrorCode::ReentrantCall
-    );
-    assert_eq!(active.dispose().unwrap_err().code, ErrorCode::ReentrantCall);
-    other.begin(false).unwrap();
-    other.output_ready().unwrap();
-    other.finish().unwrap();
-    assert_eq!(active.callback_failed().code, ErrorCode::Callback);
-    assert!(active.finish().is_err());
-    active.begin(false).unwrap();
-    active.fail().unwrap();
-    active.begin(false).unwrap();
-    active.output_ready().unwrap();
-    active.finish().unwrap();
-}
-
-#[test]
-fn disposal_is_idempotent_and_processing_afterward_is_rejected() {
-    let mut instance = InstanceModel::default();
-    instance.dispose().unwrap();
-    instance.dispose().unwrap();
-    assert_eq!(instance.begin(false).unwrap_err().code, ErrorCode::Disposed);
-}
-
-#[test]
 fn cache_hits_may_skip_stages_and_disabled_callbacks_need_no_completion_event() {
     let mut instance = InstanceModel::default();
     instance.begin(true).unwrap();

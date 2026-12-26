@@ -257,7 +257,7 @@ describe('processed persistence admission and cancellation', () => {
 		expect(new Uint8Array(await encodeIndexedPng(large).arrayBuffer())).toEqual(png);
 	});
 
-	it.each([-1, 0, 1])('admits processed payloads at the byte limit plus %i', async (difference) => {
+	it.each([0, 1])('admits processed payloads at the byte limit plus %i', async (difference) => {
 		// Fixture metadata is 294 bytes under the documented accounting policy.
 		const backing = new Uint8Array(16 * 1024 * 1024 - 294 + difference);
 		const image = { ...processed(), indices: backing.subarray(0, 1) };

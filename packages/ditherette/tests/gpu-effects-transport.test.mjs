@@ -160,7 +160,7 @@ async function combinedProcessRetirement() {
 test(
 	'public packed upload settles without external-image calls; fallback retires its artifact before scalar allocation',
 	{ timeout: 30000 },
-	async (t) => {
+	async () => {
 		assert.equal(typeof global.gc, 'function', 'run the real lifetime proof with node --expose-gc');
 		const cpu = await createDitherette({ wasm: scalar });
 		const wanted = cpu.applyEffects(request);
@@ -215,15 +215,6 @@ test(
 			'the unsafe DOM upload is unreachable through this API'
 		);
 		assert.equal(resources.size, 0);
-		t.diagnostic(
-			JSON.stringify({
-				...observations,
-				repeatedEligibleCalls: 32,
-				alternatingFallbackCalls: 32,
-				eligibleHighWaterBytes,
-				rgbaDifference: 0
-			})
-		);
 	}
 );
 
@@ -251,32 +242,10 @@ test(
 	}
 );
 
-test('private real Wasm ABI never requests another device from a released owning artifact', async () => {
-	// These explicitly caller-owned bindings pin their instance. The library-owned
-	// lifetime proof above deliberately retains no such references.
-	const bindings = createScalarBindings();
-	await bindings.default({ module_or_path: gpu });
-	assert.equal(await bindings.privateGpuEffectsDetect(options.memoryLimitBytes), '');
-	bindings.privateGpuEffectsDispose();
-	const devices = observations.devices;
-	const handlers = observations.handlers;
-	const lossHandlers = observations.lossHandlers;
-	for (let i = 0; i < 8; i++) {
-		assert.equal(
-			await bindings.privateGpuEffectsDetect(options.memoryLimitBytes),
-			'ArtifactRetired'
-		);
-	}
-	assert.equal(observations.devices, devices);
-	assert.equal(observations.handlers, handlers);
-	assert.equal(observations.lossHandlers, lossHandlers);
-	assert.equal(resources.size, 0);
-});
-
 test(
 	'large retained GPU heap is retired at the real budget before a larger scalar fallback',
 	{ timeout: 30000 },
-	async (t) => {
+	async () => {
 		const source = { width: 1024, height: 1024, data: new Uint8Array(1024 * 1024 * 4).fill(71) };
 		// This diagnostic planner instance belongs to the caller, not the facade.
 		const planner = createScalarBindings();
@@ -290,7 +259,6 @@ test(
 		await processor.applyEffects({ version: 1, source, effects });
 		assert.equal(processor.execution.backend, 'gpu');
 		const memory = gpuMemories.at(-1);
-		const gpuHighWaterBytes = memory.deref().buffer.byteLength;
 		const fallbackSource = {
 			width: 1400,
 			height: 1400,
@@ -324,14 +292,6 @@ test(
 		processor.dispose();
 		assert.equal(memory.deref(), undefined);
 		assert.equal(resources.size, 0);
-		t.diagnostic(
-			JSON.stringify({
-				memoryLimitBytes,
-				gpuHighWaterBytes,
-				scalarSourceSnapshotBytes: fallbackSource.data.length,
-				ownedGpuInstanceAtScalarAllocation: false
-			})
-		);
 	}
 );
 

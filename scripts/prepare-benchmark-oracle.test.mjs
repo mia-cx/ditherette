@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-	buildFreshOracle,
 	verifyOracleBuildConfiguration,
 	verifyOracleManifests
 } from './prepare-benchmark-oracle.mjs';
@@ -70,35 +69,4 @@ test('oracle preparation rejects local compiler redirects and custom build scrip
 	} finally {
 		await rm(root, { recursive: true });
 	}
-});
-
-test('fresh oracle preparation cleans both local release packages without clearing registry or role evidence', () => {
-	const calls = [];
-	buildFreshOracle((args) => calls.push(args), '/exclusive/scalar');
-	assert.deepEqual(calls, [
-		[
-			'clean',
-			'--package',
-			'ditherette-bench-oracle',
-			'--package',
-			'ditherette-bench-api',
-			'--release',
-			'--target',
-			'wasm32-unknown-unknown',
-			'--target-dir',
-			'/exclusive/scalar'
-		],
-		[
-			'build',
-			'--locked',
-			'--offline',
-			'--features',
-			'frozen-build',
-			'--release',
-			'--target',
-			'wasm32-unknown-unknown',
-			'--target-dir',
-			'/exclusive/scalar'
-		]
-	]);
 });

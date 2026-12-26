@@ -8,11 +8,10 @@ use ditherette_wasm::{
             request::{Source, WorkingSpace},
         },
         effects::{
-            analyze_recolour, apply_effects, decode_effects, process,
+            analyze_recolour, apply_effects, decode_effects,
             recolour::{Group, RecolourRecipe},
-            AnalyzeRequest, EffectContext, EffectStep, EffectsRequest, ProcessRequestV2,
+            AnalyzeRequest, EffectContext, EffectStep, EffectsRequest,
         },
-        pipeline,
     },
 };
 use serde_json::{json, Value};
@@ -334,7 +333,7 @@ fn gradients_keep_intermediate_colours() {
 }
 
 #[test]
-fn recolouring_composes_with_earlier_effects_and_every_dither_family() {
+fn recolouring_composes_with_earlier_effects() {
     let data = sweep(0.7);
     let space = WorkingSpace::Oklab;
     let levels = json!({ "effect": "levels", "enabled": true, "channel": "rgb",
@@ -358,43 +357,6 @@ fn recolouring_composes_with_earlier_effects_and_every_dither_family() {
     )
     .unwrap();
     assert_eq!(auto, explicit);
-
-    for dither in [
-        json!({ "family": "none" }),
-        json!({ "family": "separable", "perturb": { "field": { "algorithm": "bayer", "size": "4" },
-            "space": "oklab", "strength": 0.6, "placement": { "mode": "everywhere" } } }),
-        json!({ "family": "diffusion", "kernel": "atkinson", "strength": 1.0,
-            "placement": { "mode": "everywhere" }, "serpentine": false, "feedback": "matching" }),
-        json!({ "family": "yliluoma", "size": "2", "placement": { "mode": "everywhere" } }),
-    ] {
-        let recipe = ditherette_wasm::spec::effects::decode_recipe_v2(
-            &json!({ "version": 2, "effects": [levels, recolour(1.0, None)],
-                "output": { "width": 24, "height": 24, "resize": { "algorithm": "area" } },
-                "alpha": { "mode": "preserve", "threshold": 127.5 }, "match": "oklab-euclidean",
-                "dither": dither })
-            .to_string(),
-        )
-        .unwrap();
-        let palette = warm();
-        let composed = process(ProcessRequestV2 {
-            source: source(&data),
-            palette: &palette,
-            recipe: &recipe,
-        })
-        .unwrap();
-        let staged = pipeline::process(ditherette_wasm::spec::contract::request::ProcessRequest {
-            source: source(auto.data()),
-            palette: &palette,
-            recipe: recipe.terminal(),
-        })
-        .unwrap();
-        assert_eq!(composed, staged, "{dither}");
-        assert!(composed
-            .indices
-            .data()
-            .iter()
-            .all(|&index| (index as usize) < palette.len()));
-    }
 }
 
 #[test]

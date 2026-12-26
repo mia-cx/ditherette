@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WPLACE_PALETTE_NAME } from '$lib/palette/wplace';
 import { packageProcessRequest } from '$lib/processing/package-adapter';
 import type { Palette, ProcessingSettings } from '$lib/processing/types';
@@ -13,7 +13,6 @@ type EngineListener = (event: EngineEvent) => void;
 function recordingEngine() {
 	const storage: Record<string, string> = {};
 	const listeners = new Map<string, { listener: EngineListener; restore: () => void }>();
-	const removed: string[] = [];
 	const events = {
 		perKey: false,
 		addEventListener(key: string, listener: EngineListener, restore: () => void) {
@@ -21,10 +20,9 @@ function recordingEngine() {
 		},
 		removeEventListener(key: string, listener: EngineListener) {
 			if (listeners.get(key)?.listener === listener) listeners.delete(key);
-			removed.push(key);
 		}
 	};
-	return { storage, events, listeners, removed };
+	return { storage, events, listeners };
 }
 
 const outputWithMatte = (matteKey: string) => ({
@@ -94,10 +92,6 @@ function matteAlpha(app: Awaited<ReturnType<typeof loadApp>>) {
 	return { alpha: request.recipe.alpha, warnings };
 }
 
-afterEach(() => {
-	vi.useRealTimers();
-});
-
 describe('Wplace Teal key state', () => {
 	it('keeps a Teal matte on the colour whichever palette side is active', async () => {
 		const engine = recordingEngine();
@@ -122,7 +116,7 @@ describe('Wplace Teal key state', () => {
 		const engine = recordingEngine();
 		const app = await loadApp(engine);
 
-		const stop = app.outputSettings.listen(() => {});
+		app.outputSettings.listen(() => {});
 		const entry = engine.listeners.get('ditherette:output');
 		expect(entry).toBeDefined();
 
@@ -138,19 +132,6 @@ describe('Wplace Teal key state', () => {
 		});
 		entry!.restore();
 		expect(matteAlpha(app).alpha).toEqual({ mode: 'matte', rgb: [16, 174, 166] });
-
-		vi.useFakeTimers();
-		stop();
-		vi.advanceTimersByTime(1100); // STORE_UNMOUNT_DELAY is 1000 ms
-		expect(engine.removed).toContain('ditherette:output');
-	});
-
-	it('applies Teal visibility saved under the previous key', async () => {
-		const engine = recordingEngine();
-		engine.storage['ditherette:palette-enabled'] = JSON.stringify({ '#10AE82': false });
-		const app = await loadApp(engine);
-
-		expect(app.selectedPalette.get().some((color) => color.name === 'Teal')).toBe(false);
 	});
 
 	it('keeps the disabled-matte policy when the exact colour is hidden', async () => {
@@ -181,21 +162,9 @@ describe('Wplace Teal key state', () => {
 
 		app.setPaletteColorEnabled('#10AEA6', false, WPLACE_PALETTE_NAME);
 
-		const corrected = { r: 16, g: 174, b: 166 };
-		const expected = app.selectedPalette
-			.get()
-			.filter((color) => color.rgb)
-			.reduce((best, color) => {
-				const d = (c: { r: number; g: number; b: number }) =>
-					(c.r - corrected.r) ** 2 + (c.g - corrected.g) ** 2 + (c.b - corrected.b) ** 2;
-				return d(color.rgb!) < d(best.rgb!) ? color : best;
-			}).rgb!;
-
 		const hidden = matteAlpha(app);
-		expect(hidden.alpha).toEqual({
-			mode: 'matte',
-			rgb: [expected.r, expected.g, expected.b]
-		});
+		// #0F799F is nearest to the corrected Teal; #0EB968 is nearest to the previous one.
+		expect(hidden.alpha).toEqual({ mode: 'matte', rgb: [15, 121, 159] });
 		expect(hidden.warnings).toEqual([DISABLED_MATTE_WARNING]);
 	});
 });

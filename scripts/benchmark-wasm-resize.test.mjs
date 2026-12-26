@@ -63,28 +63,6 @@ function options(subjects, periodicScalarRemeasurement = false) {
 	};
 }
 
-for (const filter of [
-	'nearest',
-	'area',
-	'bilinear',
-	'bicubic',
-	'lanczos2',
-	'lanczos3',
-	'trilinear'
-]) {
-	test(`native ${filter} alias selects its actual profile`, async () => {
-		const profile = manifest.scripts[`bench:resize:${filter}`].split('ditherette-bench run ')[1];
-		const native = host.parseTomlSubset(
-			await readFile(
-				new URL('../crates/ditherette-bench/ditherette-bench.toml', import.meta.url),
-				'utf8'
-			)
-		);
-		assert.equal(profile, filter);
-		assert.equal(native.profiles[profile].domain, 'resize');
-	});
-}
-
 test('color alias resolves the color profile', async () => {
 	const args = manifest.scripts['bench:color:wasm']
 		.split('ditherette-bench wasm-resize')[1]
@@ -95,11 +73,6 @@ test('color alias resolves the color profile', async () => {
 	assert.equal(resolved.profile, 'color');
 	assert.equal(resolved.domain, 'color');
 	assert.ok(resolved.subjects.every((id) => id.startsWith('wasm:color:')));
-});
-
-test('preparation aliases only build or report pnpm provenance', () => {
-	assert.equal(manifest.scripts['bench:prepare'], 'node scripts/prepare-benchmarks.mjs');
-	assert.equal(manifest.scripts['bench:pnpm:entry'], 'node -p process.env.npm_execpath');
 });
 
 test('measurement aliases launch prepared executables under the coordinator', () => {

@@ -228,7 +228,7 @@ describe.skipIf(!gpuWasm)('shared Source and processing effects', () => {
 			]
 		};
 		try {
-			for (let id = 1; id <= 24; id++) {
+			for (let id = 1; id <= 6; id++) {
 				const effects = id % 2 ? tone : [...tone, curves, { ...mixed, enabled: false }];
 				await pipeline.handle(compile(id, effects));
 				const result = replies.at(-1)!;

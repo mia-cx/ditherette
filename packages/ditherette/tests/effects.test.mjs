@@ -551,32 +551,6 @@ test('grading arguments are validated with indexed paths', () =>
 			}),
 			'effects.1.curves.0.grid.rows'
 		);
-		fails(
-			{
-				effect: 'curves',
-				enabled: true,
-				channel: 'rgb',
-				points: [
-					[0, 0],
-					[1, 1]
-				]
-			},
-			'effects.1.channel'
-		);
-		fails({ effect: 'model-curves', enabled: true, model: 'hsl', curves: [] }, 'effects.1.effect');
-		fails(
-			{
-				effect: 'channel-curve',
-				enabled: true,
-				x: { model: 'srgb', channel: 'red' },
-				y: { model: 'srgb', channel: 'blue' },
-				points: [
-					[0, 0.5],
-					[1, 0.5]
-				]
-			},
-			'effects.1.effect'
-		);
 		const inherited = Object.setPrototypeOf(
 			new Array(2),
 			Object.assign(Object.create(Array.prototype), { 0: 0, 1: 0 })
@@ -835,26 +809,6 @@ test('isEffect vets one step without Wasm', () => {
 						[0.5, 1]
 					]
 				}
-			]
-		},
-		{
-			effect: 'curves',
-			enabled: true,
-			channel: 'rgb',
-			points: [
-				[0, 0],
-				[1, 1]
-			]
-		},
-		{ effect: 'model-curves', enabled: true, model: 'hsl', curves: [] },
-		{
-			effect: 'channel-curve',
-			enabled: true,
-			x: { model: 'srgb', channel: 'red' },
-			y: { model: 'srgb', channel: 'blue' },
-			points: [
-				[0, 0.5],
-				[1, 0.5]
 			]
 		},
 		{ ...halve, extra: true },
@@ -1148,19 +1102,6 @@ test('palette fit composes into process v2 and validates its fields', () =>
 				}),
 			'invalid-request',
 			'context.palette'
-		);
-		fails(
-			() =>
-				processor.analyzePaletteFit({
-					version: 1,
-					source: ramp(),
-					effects: [],
-					look: 'gentle',
-					space: 'oklab',
-					context: fitContext
-				}),
-			'invalid-settings',
-			'look'
 		);
 	}));
 

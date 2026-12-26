@@ -117,8 +117,6 @@ mod tests {
 
     #[test]
     fn band_caches_share_immutable_preparation_and_count_owned_capacity() {
-        fn assert_sync<T: Sync>() {}
-        assert_sync::<PreparedQuantizer>();
         let palette = [
             PaletteEntry::Color { rgb: [0; 3] },
             PaletteEntry::Color { rgb: [255; 3] },

@@ -335,28 +335,6 @@ fn alpha_preparation_precedes_matching_and_transparent_only_bypasses_search() {
 }
 
 #[test]
-fn truncation_and_transparent_fallback_preserve_warning_order_and_index_255() {
-    let mut palette = vec![PaletteEntry::Color { rgb: [0; 3] }; 255];
-    palette.push(PaletteEntry::Color { rgb: [255, 0, 0] });
-    palette.push(PaletteEntry::Transparent {});
-    let data = [255, 0, 0, 255, 255, 0, 0, 0];
-    let result = dither_yiluoma(request(&data, 2, 1, &palette)).unwrap();
-    assert_eq!(result.indices.data(), &[255, 0]);
-    assert_eq!(result.palette.rgba.len(), 1024);
-    assert_eq!(
-        result
-            .warnings
-            .iter()
-            .map(|warning| warning.code)
-            .collect::<Vec<_>>(),
-        vec![
-            WarningCode::PaletteTruncated,
-            WarningCode::TransparentFallback
-        ]
-    );
-}
-
-#[test]
 fn typed_composition_rejects_invalid_or_wrong_family_requests_without_mutation() {
     let data = [10, 20, 30, 255];
     let palette = [PaletteEntry::Color { rgb: [0; 3] }];

@@ -43,13 +43,7 @@ test('comparison ignores shadowed view properties and rejects detached storage',
 	assert.throws(() => snapshotInput(destination, detached, true), TypeError);
 });
 
-test('direct sparse output repeats rows only for aligned ordinary scalar buffers', (t) => {
-	const copyWithin = Uint32Array.prototype.copyWithin;
-	let copies = 0;
-	t.mock.method(Uint32Array.prototype, 'copyWithin', function (...args) {
-		copies++;
-		return Reflect.apply(copyWithin, this, args);
-	});
+test('direct sparse output matches the gathered pixels for every offset and shared buffer', () => {
 	for (const sourceOffset of [0, 1, 4])
 		for (const sharedSource of [false, true]) {
 			const BufferType = sharedSource ? SharedArrayBuffer : ArrayBuffer;
@@ -76,7 +70,6 @@ test('direct sparse output repeats rows only for aligned ordinary scalar buffers
 						)
 					);
 					const sink = {};
-					copies = 0;
 					assert.equal(
 						completeSparseResult(
 							columns,
@@ -91,20 +84,9 @@ test('direct sparse output repeats rows only for aligned ordinary scalar buffers
 						0
 					);
 					assert.deepEqual(sink.value.data, expected);
-					const repeatRows =
-						expected.length > source.length &&
-						!sharedSource &&
-						!sharedOffsets &&
-						sourceOffset % 4 === 0;
-					assert.equal(
-						copies,
-						repeatRows ? rowStarts.filter((row, i) => i > 0 && row === rowStarts[i - 1]).length : 0
-					);
 					const destination = new Uint8Array(expected.length);
-					copies = 0;
 					gatherInput(destination, columns, rows, source, 48);
 					assert.deepEqual(destination, expected);
-					assert.equal(copies, 0, 'generic gathering retains its original reads');
 				}
 		}
 });

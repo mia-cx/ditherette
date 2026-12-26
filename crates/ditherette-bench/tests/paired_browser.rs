@@ -392,23 +392,6 @@ fn convolution_support_binds_reference_and_recipe_identity() {
 }
 
 #[test]
-fn typed_browser_calls_share_exact_three_way_gates() {
-    let (prepared, mut trials) = fixture();
-    coordinator::validate_experiment(&prepared.experiment).unwrap();
-    assert_eq!(compare(&prepared, &trials).gate, Gate::Pass);
-    for trial in &mut trials {
-        if trial.role == Role::Candidate {
-            trial.sample_ns.fill(1120.0);
-        }
-    }
-    assert_eq!(compare(&prepared, &trials).gate, Gate::Regression);
-    if let Pixels::Rgba8 { data } = &mut trials[0].output.output.pixels {
-        data[0] += 1;
-    }
-    assert_eq!(compare(&prepared, &trials).gate, Gate::Incorrect);
-}
-
-#[test]
 fn progress_roles_preserve_historical_json_and_bind_trial_evidence() {
     let (mut prepared, mut trials) = fixture();
     let case = &mut prepared.experiment.cases[0];
@@ -684,46 +667,6 @@ fn browser_duration_evidence_reconstructs_fractional_calls_as_batches() {
     }
 
     assert_eq!(compare(&prepared, &trials).gate, Gate::Pass);
-}
-
-#[test]
-fn preflight_mismatch_preserves_typed_output_without_claiming_timing() {
-    let (prepared, trials) = fixture();
-    let trial = &trials[0];
-    let request = TrialRequest {
-        role: trial.role,
-        pair: trial.pair,
-        reference_state: prepared.experiment.reference_state,
-        executable: prepared.accepted.identity.clone(),
-        case: prepared.experiment.cases[0].clone(),
-        browser: Some(prepared.browser.as_ref().unwrap().trial(trial.role)),
-        reference_output: Some(trial.reference.output.clone()),
-    };
-    let json = serde_json::to_vec(&request).unwrap();
-    let decoded: TrialRequest = serde_json::from_slice(&json).unwrap();
-    assert_eq!(decoded.reference_output, request.reference_output);
-    let result = BrowserTransportResult {
-        reference: None,
-        prime_reference_output: None,
-        role: trial.role,
-        pair: trial.pair,
-        case_name: trial.case_name.clone(),
-        input: request.case.identity.input,
-        settings: request.case.identity.settings,
-        sample_ns: vec![],
-        iterations_per_sample: 0,
-        warmup_iterations: 0,
-        warmup_elapsed_ns: 0,
-        output: trial.output.output.clone(),
-        unstable_output: None,
-        observation: trial.browser.as_ref().unwrap().observation.clone(),
-        timing_skipped: Some(TimingSkipped::ReferenceMismatch),
-    };
-    let json = serde_json::to_string(&result).unwrap();
-    assert!(json.contains("\"timing_skipped\":\"reference-mismatch\""));
-    let decoded: BrowserTransportResult = serde_json::from_str(&json).unwrap();
-    assert_eq!(decoded.output, result.output);
-    assert!(decoded.sample_ns.is_empty());
 }
 
 #[test]

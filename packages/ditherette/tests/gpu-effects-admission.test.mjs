@@ -102,17 +102,6 @@ test('the common reserve rejects one byte below admission, including 600-byte sc
 			assert.equal(entries.cpu - before.cpu, 1);
 			assert.equal(accepted.execution.fallback, capabilityPresent ? 'MemoryLimit' : 'NoAdapter');
 			accepted.dispose();
-			console.log(
-				JSON.stringify({
-					capabilityPresent,
-					kind,
-					inputBytes,
-					bound,
-					limit: bound - 1,
-					plannerEntries: 0,
-					scalarEntries: 0
-				})
-			);
 		}
 		const input = { ...control, effects: Array(64).fill(control.effects[0]) };
 		assert.equal(validateApplyEffects(input).effects.json.length, 3137);
@@ -242,16 +231,6 @@ test('in-budget decoding rejects additional GPU control capacity, then CPU admis
 		assert.equal(entries.gpu - newEntries.gpu, 1, 'fresh facade can enter GPU planning again');
 		assert.equal(entries.cpu - newEntries.cpu, 1);
 		fresh.dispose();
-		console.log(
-			JSON.stringify({
-				kind,
-				inputBytes,
-				admissionBytes: limit,
-				plannerEntries: 1,
-				scalarEntries: 1,
-				laterOverBudgetEntries: 0
-			})
-		);
 	}
 });
 

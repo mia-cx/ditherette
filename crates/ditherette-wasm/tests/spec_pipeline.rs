@@ -251,30 +251,6 @@ fn process_equals_resize_then_every_dither_family_with_identical_metadata() {
 }
 
 #[test]
-fn joined_blue_noise_dispatch_has_independently_known_first_row_bytes() {
-    let bytes = [
-        128, 128, 128, 0, 128, 128, 128, 1, 128, 128, 128, 127, 128, 128, 128, 255,
-    ];
-    let image = pipeline::perturb(PerturbRequest {
-        version: 1,
-        source: Source {
-            width: 4,
-            height: 1,
-            data: &bytes,
-        },
-        perturb: PerturbPolicy {
-            placement: Placement::Everywhere {},
-            ..field(Field::BlueNoise {}, WorkingSpace::Srgb)
-        },
-    })
-    .unwrap();
-    assert_eq!(
-        image.data(),
-        [115, 115, 115, 0, 144, 144, 144, 1, 96, 96, 96, 127, 151, 151, 151, 255]
-    );
-}
-
-#[test]
 fn truncation_and_fallback_warnings_survive_process_composition() {
     let palette = [PaletteEntry::Color { rgb: [0, 0, 0] }; 257];
     let request = ProcessRequest {

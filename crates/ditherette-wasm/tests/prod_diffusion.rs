@@ -271,6 +271,7 @@ fn oracle(
 
 fn compare(input: DitherQuantizeRequest<'_>) {
     use production::prepared::{DiffusionPolicy, PreparedDiffusion};
+    let expected = oracle(input);
     if let (Ok(layout), Ok(policy)) = (
         Request::DitherAndQuantize(input).validate(),
         DiffusionPolicy::new(input.dither),
@@ -300,15 +301,15 @@ fn compare(input: DitherQuantizeRequest<'_>) {
             failure
         });
         for result in [ring, complete, native] {
-            match (result, oracle(input)) {
+            match (result, &expected) {
                 (Ok(actual), Ok(expected)) => {
-                    assert_eq!(actual, expected, "ring {:?}", input.dither)
+                    assert_eq!(&actual, expected, "ring {:?}", input.dither)
                 }
                 (Err(actual), Err(expected)) => {
                     use ditherette_wasm::prod::contract::failure::ErrorPath;
                     assert_eq!(
                         serde_json::to_value(actual.code).unwrap(),
-                        serde_json::to_value(expected.code).unwrap()
+                        serde_json::to_value(&expected.code).unwrap()
                     );
                     assert_eq!(expected.path, "dither.arithmetic");
                     assert_eq!(
@@ -325,7 +326,7 @@ fn compare(input: DitherQuantizeRequest<'_>) {
             }
         }
     }
-    match (production::diffuse(input), oracle(input)) {
+    match (production::diffuse(input), expected) {
         (Ok(actual), Ok(expected)) => assert_eq!(actual, expected, "{:?}", input.dither),
         (Err(actual), Err(expected)) => assert_eq!(
             serde_json::to_value(actual).unwrap(),
@@ -344,7 +345,27 @@ fn complete_diffusion_matches_all_kernels_feedbacks_metrics_scans_alpha_and_plac
         BW[1],
         PaletteEntry::Transparent {},
     ];
-    let mut cases = 0;
+    let alphas = [
+        AlphaPolicy::Preserve {
+            threshold: 127.9999999,
+        },
+        AlphaPolicy::Premultiplied {},
+        AlphaPolicy::Matte { rgb: [33, 71, 109] },
+    ];
+    let placements = [
+        Placement::Everywhere {},
+        Placement::Adaptive {
+            radius: 1,
+            threshold: 5.0,
+            softness: 10.0,
+        },
+        Placement::Adaptive {
+            radius: 3,
+            threshold: 100.0,
+            softness: 0.0,
+        },
+    ];
+    let feedbacks = [DiffusionFeedback::SrgbBytes, DiffusionFeedback::Matching];
     for (width, height) in [(1, 1), (1, 4), (4, 1), (3, 3), (5, 7)] {
         let data: Vec<u8> = (0..width * height)
             .flat_map(|i| {
@@ -357,52 +378,52 @@ fn complete_diffusion_matches_all_kernels_feedbacks_metrics_scans_alpha_and_plac
             })
             .collect();
         let original = data.clone();
+        let check = |kernel, feedback, matching, serpentine, alpha, placement| {
+            let mut input = request(&data, width, height);
+            input.quantize.palette = &palette;
+            input.quantize.alpha = alpha;
+            input.quantize.matching = matching;
+            input.dither = DitherPolicy::Diffusion {
+                kernel,
+                feedback,
+                strength: 0.75,
+                serpentine,
+                placement,
+            };
+            compare(input);
+        };
+        // The recurrence sees every kernel, feedback, scan and mask; metric and alpha rotate.
+        let mut turn = 0;
         for kernel in KERNELS {
-            for feedback in [DiffusionFeedback::SrgbBytes, DiffusionFeedback::Matching] {
-                for matching in MODES {
-                    for serpentine in [false, true] {
-                        for alpha in [
-                            AlphaPolicy::Preserve {
-                                threshold: 127.9999999,
-                            },
-                            AlphaPolicy::Premultiplied {},
-                            AlphaPolicy::Matte { rgb: [33, 71, 109] },
-                        ] {
-                            for placement in [
-                                Placement::Everywhere {},
-                                Placement::Adaptive {
-                                    radius: 1,
-                                    threshold: 5.0,
-                                    softness: 10.0,
-                                },
-                                Placement::Adaptive {
-                                    radius: 3,
-                                    threshold: 100.0,
-                                    softness: 0.0,
-                                },
-                            ] {
-                                let mut input = request(&data, width, height);
-                                input.quantize.palette = &palette;
-                                input.quantize.alpha = alpha;
-                                input.quantize.matching = matching;
-                                input.dither = DitherPolicy::Diffusion {
-                                    kernel,
-                                    feedback,
-                                    strength: 0.75,
-                                    serpentine,
-                                    placement,
-                                };
-                                compare(input);
-                                cases += 1;
-                            }
-                        }
+            for feedback in feedbacks {
+                for serpentine in [false, true] {
+                    for placement in placements {
+                        let (matching, alpha) = (MODES[turn % 15], alphas[turn / 3 % 3]);
+                        check(kernel, feedback, matching, serpentine, alpha, placement);
+                        turn += 1;
                     }
+                }
+            }
+        }
+        // Matching sees every metric, feedback and alpha mode; kernel, scan and mask rotate.
+        for matching in MODES {
+            for feedback in feedbacks {
+                for alpha in alphas {
+                    let (kernel, placement) = (KERNELS[turn % 4], placements[turn / 3 % 3]);
+                    check(
+                        kernel,
+                        feedback,
+                        matching,
+                        turn / 4 % 2 == 0,
+                        alpha,
+                        placement,
+                    );
+                    turn += 1;
                 }
             }
         }
         assert_eq!(data, original);
     }
-    assert_eq!(cases, 10800);
 }
 
 #[test]

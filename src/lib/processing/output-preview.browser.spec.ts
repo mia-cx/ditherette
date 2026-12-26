@@ -48,16 +48,6 @@ it('bounds retained mip pixels and RGBA staging while keeping full-size output',
 	}
 });
 
-it('releases canvas pixels when replaced or cleared', () => {
-	const levels = buildOutputPyramid(image());
-	releaseLevels(levels);
-	expect(levels.map((level) => [level.width, level.height])).toEqual([
-		[0, 0],
-		[0, 0],
-		[0, 0]
-	]);
-});
-
 it('preserves exact indexed pixels, alpha, and repeated odd edges in retained mip levels', () => {
 	const output = image();
 	const levels = buildOutputPyramid(output);

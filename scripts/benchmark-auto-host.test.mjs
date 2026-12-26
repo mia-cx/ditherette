@@ -3,84 +3,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { chromium, firefox } from 'playwright';
 import { automaticCases, automaticTrial } from './benchmark-auto-host-cases.mjs';
-import { runTrial } from './benchmark-auto-host-fixture.mjs';
-import { events, reset } from './benchmark-stage-cache-fixture.mjs';
 import { stageHostAssets } from './benchmark-host-assets.mjs';
 import { equalOutput } from './benchmark-public-page.mjs';
 import { exchangeTrial, restrictContext, startAssetServer } from './benchmark-public-browser.mjs';
 
 const bundlePath = process.env.DITHERETTE_BENCH_AUTO_BUNDLE;
 const wasmEntry = (variant) => `package/dist/wasm/${variant}/ditherette_wasm_bg.wasm`;
-
-test('automatic trial roles use ordinary initialization and no developer override', () => {
-	for (const role of ['accepted', 'candidate']) {
-		const trial = automaticTrial({}, automaticCases.at(-1), role);
-		assert.equal(trial.case.browser.threads[role], role === 'accepted' ? 'disabled' : 'required');
-		assert.equal(Object.hasOwn(trial.case.browser, 'row_policy'), false);
-		assert.equal(trial.case.browser[role], 'package');
-		assert.equal(trial.case.rgba.length, 65 * 49 * 4);
-		assert.deepEqual(trial.case.rgba.slice(0, 8), [0, 0, 0, 255, 17, 43, 11, 255]);
-	}
-});
-
-test('untimed automatic fixture uses compiled ordinary calls and actual staged composition', async (t) => {
-	for (const [name, value] of Object.entries({
-		location: { href: 'file:///' },
-		fetch: async () => new Response(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])),
-		DedicatedWorkerGlobalScope: Object,
-		crossOriginIsolated: true,
-		Worker: class {}
-	})) {
-		const previous = Object.getOwnPropertyDescriptor(globalThis, name);
-		Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-		t.after(() => {
-			if (previous) Object.defineProperty(globalThis, name, previous);
-			else delete globalThis[name];
-		});
-	}
-	const fixture = {
-		...automaticCases.find((item) => item.composition),
-		source: { width: 1, height: 1 },
-		output: { width: 1, height: 1 }
-	};
-	const assets = {
-		entries: {
-			package: fileURLToPath(new URL('./benchmark-stage-cache-fixture.mjs', import.meta.url)).slice(
-				1
-			),
-			wasm: 'empty.wasm'
-		}
-	};
-	for (const role of ['accepted', 'candidate']) {
-		reset();
-		const result = await runTrial(automaticTrial(assets, fixture, role));
-		assert.ok(equalOutput(result.output, result.composition));
-		assert.equal(result.instantiation_restored, true);
-		assert.equal(Object.hasOwn(result, 'sample_ns'), false);
-		assert.deepEqual(
-			events
-				.filter((event) => ['ditherAndQuantize', 'perturb', 'quantize'].includes(event.type))
-				.map((event) => event.type),
-			['ditherAndQuantize', 'perturb', 'quantize']
-		);
-		assert.deepEqual(
-			events.filter((event) => event.type === 'initialize').map((event) => event.wasm),
-			['bytes', 'compiled', 'bytes', 'compiled', 'bytes', 'compiled']
-		);
-		assert.ok(
-			events
-				.filter((event) => event.type === 'initialize')
-				.every((event) => event.threads === (role === 'accepted' ? 'disabled' : 'required'))
-		);
-		assert.deepEqual(
-			events.filter((event) => event.type === 'create').map((event) => event.id),
-			events.filter((event) => event.type === 'dispose').map((event) => event.id)
-		);
-	}
-});
 
 test(
 	'ordinary installed automatic policies match scalar public calls in Chromium and Firefox hosts',

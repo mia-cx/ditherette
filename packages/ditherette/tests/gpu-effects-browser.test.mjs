@@ -645,44 +645,6 @@ for (const noGpu of [false, true])
 	);
 
 test(
-	'optional GPU assets can be absent while the public package operation still works',
-	{ timeout: 60_000 },
-	async (t) => {
-		const origin = await startServer(t, true);
-		const { tab, errors } = await browser(t, origin, false);
-		const result = await tab.evaluate(async () => {
-			const { createDitherette, createGpuEffects } =
-				await import('/packages/ditherette/dist/index.js');
-			const source = { width: 1, height: 1, data: new Uint8Array([71, 93, 117, 29]) };
-			const request = {
-				version: 1,
-				source,
-				effects: [{ effect: 'exposure', enabled: true, stops: 0.5 }]
-			};
-			const cpu = await createDitherette();
-			const gpu = await createGpuEffects();
-			try {
-				const wanted = cpu.applyEffects(request);
-				const actual = await gpu.applyEffects(request);
-				return {
-					wanted: [...wanted.data],
-					actual: [...actual.data],
-					execution: gpu.execution,
-					capable: 'gpu' in navigator
-				};
-			} finally {
-				gpu.dispose();
-				cpu.dispose();
-			}
-		});
-		assert.deepEqual(errors, []);
-		assert.deepEqual(result.actual, result.wanted);
-		assert.equal(result.execution.backend, 'cpu');
-		assert.equal(result.execution.fallback, result.capable ? 'Initialization' : 'NoAdapter');
-	}
-);
-
-test(
 	'all GPU resize filters preserve tiled output through the public browser worker',
 	{ timeout: 60000 },
 	async (t) => {

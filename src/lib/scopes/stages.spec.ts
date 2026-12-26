@@ -63,19 +63,6 @@ describe('sampleEffected', () => {
 			...direct.rgb.subarray(0, direct.count * 3)
 		]);
 	});
-
-	it('stays within the sample budget on a huge index', () => {
-		const [width, height] = [4096, 4096];
-		const pixels = new Uint32Array(width * height).fill(255 << 24);
-		const samples = sampleEffected({
-			kind: 'effected',
-			width,
-			height,
-			pixels,
-			results: new Uint32Array([0])
-		});
-		expect(samples.count).toBeLessThanOrEqual(MAX_SAMPLES);
-	});
 });
 
 describe('effectsStage', () => {

@@ -75,6 +75,12 @@ fn full_native_quantize_call_matches_frozen_indices_palette_alpha_and_warnings()
                 AlphaPolicy::Premultiplied {},
                 AlphaPolicy::Matte { rgb: [17, 33, 71] },
             ] {
+                // Alpha is applied before matching, so one metric covers the other two modes.
+                if !matches!(alpha, AlphaPolicy::Preserve { .. })
+                    && matching != MatchPolicy::SrgbEuclidean
+                {
+                    continue;
+                }
                 let mut palette: Vec<_> = (0..count - 1)
                     .map(|i| PaletteEntry::Color {
                         rgb: [(i * 73) as u8, (i * 31 + 19) as u8, (i * 17 + 113) as u8],

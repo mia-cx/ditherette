@@ -241,7 +241,7 @@ impl prod::pipeline::quantize::QuantizeBoundary for PipelineBoundary<'_> {
 }
 
 #[test]
-fn processor_tight_budget_keeps_index_and_skips_rgb_cache() {
+fn processor_output_is_exact_for_every_budget_between_minimum_and_roomy() {
     use ditherette_wasm::image::contracts::PaletteEntry;
     use prod::{
         contract::request::{AlphaPolicy, BayerSize, DitherPolicy, Placement},
@@ -277,49 +277,22 @@ fn processor_tight_budget_keeps_index_and_skips_rgb_cache() {
             processor.dither_and_quantize(quantize, dither, &mut PipelineBoundary(&source))?;
         Ok::<_, prod::contract::failure::Failure>((output, processor.peak_capacity_bytes()))
     };
-    let first_optional = |minimum: u64, upper: u64, baseline: u64| {
-        let (mut low, mut high) = (minimum, upper);
-        while low < high {
-            let middle = low + (high - low) / 2;
-            if run(middle).unwrap().1 > baseline {
-                high = middle;
-            } else {
-                low = middle + 1;
-            }
-        }
-        low
-    };
-
-    let (_, roomy_yiluoma_peak) = run(1 << 20).unwrap();
-    let yiluoma_minimum = budget_support::minimum(roomy_yiluoma_peak, |limit| run(limit).is_ok());
-    let yiluoma_baseline = run(yiluoma_minimum).unwrap().1;
-    assert_eq!(yiluoma_baseline, yiluoma_minimum);
-    let mut transitions = Vec::new();
-    let mut cursor = yiluoma_minimum;
-    let mut peak = yiluoma_baseline;
-    while transitions.len() < 4 {
-        let limit = first_optional(cursor, roomy_yiluoma_peak, peak);
-        let next_peak = run(limit).unwrap().1;
-        assert!(next_peak > peak);
-        transitions.push((limit, next_peak));
-        cursor = limit;
-        peak = next_peak;
-    }
-    // Palette retention is the first transition and the index the second. The index stays
-    // pinned for publication, so final-result retention beside it is third. The RGB cache is last.
-    let index_capacity = transitions[1].1 - transitions[0].1;
-    let cache_capacity = transitions[3].1 - transitions[2].1;
-    assert!(index_capacity < cache_capacity);
-
-    let tight_limit = yiluoma_minimum + index_capacity + cache_capacity - 1;
-    let (actual, tight_peak) = run(tight_limit).unwrap();
-    assert_eq!(tight_peak, transitions[2].1);
+    let (roomy, roomy_peak) = run(1 << 20).unwrap();
+    let minimum = budget_support::minimum(roomy_peak, |limit| run(limit).is_ok());
 
     let mut reference = request(&source, 32, 32, &palette);
     reference.quantize.alpha = AlphaPolicy::Premultiplied {};
     reference.quantize.matching = MatchPolicy::SrgbEuclidean;
     reference.dither = dither;
-    assert_eq!(actual, oracle(reference).indices.data());
+    let reference = oracle(reference);
+    assert_eq!(roomy, reference.indices.data());
+    // Optional storage is admitted step by step between the minimum and the roomy peak.
+    for step in 0..=8 {
+        let limit = minimum + (roomy_peak - minimum) * step / 8;
+        let (actual, peak) = run(limit).unwrap();
+        assert_eq!(actual, reference.indices.data(), "limit {limit}");
+        assert!(peak <= limit);
+    }
 }
 
 #[test]

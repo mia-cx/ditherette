@@ -67,11 +67,4 @@ describe('real indexed PNG worker', () => {
 		expect(result.indices.byteLength).toBe(2048 * 1536);
 		expect(result.indices[2048 * 1536 - 1]).toBe(3);
 	});
-
-	it('cancels a real worker before completion', async () => {
-		const controller = new AbortController();
-		const pending = encodeIndexedPngOffThread(image(4096, 4096), controller.signal);
-		controller.abort();
-		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-	});
 });

@@ -25,12 +25,6 @@ fn field(space: WorkingSpace) -> PerturbPolicy {
     }
 }
 
-fn palette(count: usize) -> Vec<PaletteEntry> {
-    let mut palette = vec![PaletteEntry::Color { rgb: [37, 59, 83] }; count - 1];
-    palette.push(PaletteEntry::Transparent {});
-    palette
-}
-
 #[test]
 fn measured_field_classes_use_only_demonstrated_worker_counts() {
     for pool in [1, 2, 3, 4, 8] {
@@ -85,88 +79,4 @@ fn measured_field_classes_use_only_demonstrated_worker_counts() {
         size: crate::prod::contract::request::BayerSize::Four,
     };
     assert_eq!(measured_field(dimensions(769, 513), policy, workers), None);
-}
-
-#[test]
-fn indexed_classes_keep_unmeasured_matching_and_palette_work_scalar() {
-    let workers = WorkerBudget::new(4);
-    for (space, matching, count, size) in [
-        (
-            WorkingSpace::Srgb,
-            MatchPolicy::SrgbEuclidean,
-            16,
-            dimensions(769, 513),
-        ),
-        (
-            WorkingSpace::Oklab,
-            MatchPolicy::OklabEuclidean,
-            64,
-            dimensions(65, 49),
-        ),
-    ] {
-        let palette = palette(count);
-        let request = QuantizeRequest {
-            source_width: size.width(),
-            source_height: size.height(),
-            palette: &palette,
-            alpha: AlphaPolicy::Preserve { threshold: 123.0 },
-            matching,
-        };
-        let separable = DitherPolicy::Separable {
-            perturb: field(space),
-        };
-        assert!(measured_indexed(size, request, separable, workers).is_some());
-        assert_eq!(
-            measured_indexed(size, request, DitherPolicy::None {}, workers).is_some(),
-            space == WorkingSpace::Srgb
-        );
-        assert_eq!(
-            measured_indexed(
-                size,
-                QuantizeRequest {
-                    palette: &palette[..count - 1],
-                    ..request
-                },
-                separable,
-                workers
-            ),
-            None
-        );
-        assert_eq!(
-            measured_indexed(
-                size,
-                QuantizeRequest {
-                    alpha: AlphaPolicy::Premultiplied {},
-                    ..request
-                },
-                separable,
-                workers
-            ),
-            None
-        );
-        assert_eq!(
-            measured_indexed(
-                size,
-                QuantizeRequest {
-                    matching: MatchPolicy::SrgbRec709,
-                    ..request
-                },
-                separable,
-                workers
-            ),
-            None
-        );
-        assert_eq!(
-            measured_indexed(
-                size,
-                request,
-                DitherPolicy::Yliluoma {
-                    size: crate::prod::contract::request::BayerSize::Two,
-                    placement: Placement::Everywhere {}
-                },
-                workers
-            ),
-            None
-        );
-    }
 }

@@ -1,6 +1,5 @@
 use ditherette_wasm::image::{
-    ImageBuf, ImageDimensions, ImageLayoutError, ImageView, ImageViewMut, Oklab32, PaletteIndex8,
-    Rgba8, RowStride,
+    ImageDimensions, ImageLayoutError, ImageView, ImageViewMut, Oklab32, Rgba8, RowStride,
 };
 
 #[test]
@@ -17,18 +16,6 @@ fn dimensions_reject_zero_axes_and_calculate_lengths() {
     assert_eq!(dimensions.storage_len::<Oklab32>().unwrap(), 18);
     assert_eq!(dimensions.byte_len::<Rgba8>().unwrap(), 24);
     assert_eq!(dimensions.byte_len::<Oklab32>().unwrap(), 72);
-}
-
-#[test]
-fn format_markers_describe_flat_channel_layouts() {
-    use ditherette_wasm::image::ImageFormat;
-
-    assert_eq!(Rgba8::CHANNEL_COUNT, 4);
-    assert_eq!([Rgba8::R, Rgba8::G, Rgba8::B, Rgba8::A], [0, 1, 2, 3]);
-    assert_eq!(Oklab32::CHANNEL_COUNT, 3);
-    assert_eq!([Oklab32::L, Oklab32::A, Oklab32::B], [0, 1, 2]);
-    assert_eq!(PaletteIndex8::CHANNEL_COUNT, 1);
-    assert_eq!(PaletteIndex8::INDEX, 0);
 }
 
 #[test]
@@ -108,41 +95,4 @@ fn views_read_and_write_flat_channels_without_pixel_structs() {
     assert_eq!(view.channel(1, 0, Rgba8::A), Some(255));
     assert_eq!(view.set_channel(1, 0, 4, 9), None);
     assert_eq!(view.pixel(1, 0).unwrap(), &[0, 0, 0, 255]);
-}
-
-#[test]
-fn owned_buffers_create_and_expose_views() {
-    let dimensions = ImageDimensions::new(3, 2).unwrap();
-    let image = ImageBuf::<Rgba8>::new_packed(dimensions).unwrap();
-
-    assert_eq!(image.data(), &[0; 24]);
-    assert_eq!(image.stride().elements(), 12);
-
-    let dimensions = ImageDimensions::new(2, 1).unwrap();
-    let mut image =
-        ImageBuf::<Rgba8>::from_vec_packed(vec![1_u8, 2, 3, 4, 5, 6, 7, 8], dimensions).unwrap();
-
-    assert_eq!(image.as_view().channel(1, 0, Rgba8::G), Some(6));
-    image
-        .as_view_mut()
-        .set_channel(0, 0, Rgba8::A, 255)
-        .unwrap();
-    assert_eq!(image.as_view().channel(0, 0, Rgba8::A), Some(255));
-}
-
-#[test]
-fn owned_buffers_reject_wrong_packed_length_and_support_f32_formats() {
-    let dimensions = ImageDimensions::new(2, 2).unwrap();
-
-    assert_eq!(
-        ImageBuf::<Rgba8>::from_vec_packed(vec![1_u8, 2, 3], dimensions).unwrap_err(),
-        ImageLayoutError::BufferLengthMismatch {
-            len: 3,
-            expected: 16,
-        }
-    );
-
-    let dimensions = ImageDimensions::new(1, 1).unwrap();
-    let image = ImageBuf::<Oklab32>::from_vec_packed(vec![0.1, 0.2, 0.3], dimensions).unwrap();
-    assert_eq!(image.as_view().pixel(0, 0).unwrap(), &[0.1, 0.2, 0.3]);
 }

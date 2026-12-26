@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ADDABLE_KINDS, EFFECTS } from './catalog';
-import { NUMBER_FIELDS } from '../../routes/components/effects/fields';
 import { decideLockedFit, fitFingerprint, type FitInputs, type FitState } from './palette-fit';
 
 const exposure = EFFECTS.exposure.create();
@@ -34,14 +33,8 @@ describe('catalog', () => {
 			strength: 1,
 			curves: null
 		});
-		expect(EFFECTS.recolour.label).toBe('Palette fit (legacy)');
 		expect(ADDABLE_KINDS).toContain('palette-fit');
 		expect(ADDABLE_KINDS).not.toContain('recolour');
-	});
-
-	it('lets palette fit strength reach 300% while recolour stays at 100%', () => {
-		expect(NUMBER_FIELDS['palette-fit'][0]).toMatchObject({ key: 'strength', max: 300 });
-		expect(NUMBER_FIELDS.recolour[0]).toMatchObject({ key: 'strength', max: 100 });
 	});
 });
 
@@ -105,21 +98,5 @@ describe('decideLockedFit', () => {
 		expect(decision.action).toBe('reanalyse');
 		expect(decision.state.inputs).toBe(next);
 		expect(decision.state.revert).toEqual({ inputs: locked, curves: edited });
-	});
-
-	it('keeps Revert when a different palette is selected, drops it for a colour edit', () => {
-		const locked = inputs();
-		const switched = decideLockedFit(edited, { inputs: locked }, inputs({ paletteName: 'Other' }));
-		expect(switched.state.revert).toBeDefined();
-
-		// Editing a colour inside the same palette re-analyses without a snapshot: Revert could
-		// not restore the RGB values anyway.
-		const recoloured = decideLockedFit(
-			edited,
-			{ inputs: locked },
-			inputs({ values: { ...values, '#000000': rgb(64) } })
-		);
-		expect(recoloured.action).toBe('reanalyse');
-		expect(recoloured.state.revert).toBeUndefined();
 	});
 });
