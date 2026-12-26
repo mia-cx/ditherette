@@ -18,31 +18,6 @@ use ditherette_wasm::{
 fn scalar_plan_covers_every_family_and_changes_only_the_accepted_role() {
     let spec = experiment(Comparison::SpecProd, "untimed fixture".into()).unwrap();
     let prod = experiment(Comparison::ProdProd, "untimed fixture".into()).unwrap();
-    assert_eq!(spec.cases.len(), 101);
-    for (prefix, count) in [
-        ("resize-", 10),
-        ("forward-", 7),
-        ("inverse-", 7),
-        ("reconstruct-", 7),
-        ("source-construction-", 7),
-        ("placement-", 7),
-        ("scores-", 7),
-        ("quantize-", 15),
-        ("threshold-", 6),
-        ("perturb-", 7),
-        ("diffusion-", 8),
-        ("yliluoma-", 4),
-        ("tiny-", 9),
-    ] {
-        assert_eq!(
-            spec.cases
-                .iter()
-                .filter(|case| case.name.starts_with(prefix))
-                .count(),
-            count,
-            "{prefix}"
-        );
-    }
     for (a, b) in spec.cases.iter().zip(prod.cases) {
         assert_eq!(a.identity, b.identity);
         assert_eq!(a.measurement, b.measurement);

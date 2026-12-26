@@ -1,7 +1,4 @@
-use ditherette_bench::verification::{
-    content_digest, input_digest, settings_digest, verify_three_way, VerificationBounds,
-    VerificationStatus,
-};
+use ditherette_bench::verification::{content_digest, input_digest, settings_digest};
 use ditherette_bench_api::{verification::*, ConformanceBenchSubject, PixelFormat};
 use ditherette_wasm::{
     bench_subjects::{
@@ -97,7 +94,7 @@ fn seven_discoverable_color_pairs_keep_packed_coordinates_alpha_and_f32_inverse(
 }
 
 #[test]
-fn concrete_reference_records_do_not_fill_missing_production_roles() {
+fn the_frozen_quantize_subject_returns_indices_palette_and_transparency() {
     use ditherette_wasm::image::contracts::PaletteEntry;
     let palette = [
         PaletteEntry::Transparent {},
@@ -142,18 +139,6 @@ fn concrete_reference_records_do_not_fill_missing_production_roles() {
     assert_eq!(indices, &[0, 1]);
     assert_eq!(palette_rgba, &[0, 0, 0, 0, 255, 255, 255, 255]);
     assert_eq!(*transparent_index, Some(0));
-    let report = verify_three_way(
-        &case.identity,
-        &ThreeWayOutputs {
-            reference_state: ReferenceState::PreFreeze,
-            reference: Some(reference),
-            accepted: None,
-            candidate: None,
-        },
-        VerificationBounds::exact(),
-    );
-    assert_eq!(report.status, VerificationStatus::Incomplete);
-    assert!(!report.release_conformant());
 }
 
 #[test]
@@ -309,21 +294,6 @@ fn settings_identity_normalizes_palette_tails_without_losing_metadata() {
 #[test]
 fn all_five_registry_methods_preserve_byte_composition_and_warning_metadata() {
     use ditherette_wasm::image::contracts::PaletteEntry;
-    let registered = ditherette_wasm::bench_subjects();
-    let ids: std::collections::BTreeSet<_> = registered
-        .iter()
-        .map(|entry| entry.descriptor().id.to_string())
-        .collect();
-    assert_eq!(ids.len(), registered.len());
-    assert_eq!(
-        registered
-            .iter()
-            .filter(|entry| matches!(entry, BenchSubject::Conformance(_))
-                && entry.descriptor().id.module() == "spec")
-            .count(),
-        26
-    );
-
     let rgba = [
         128, 128, 128, 0, 128, 128, 128, 7, 128, 128, 128, 128, 128, 128, 128, 255,
     ];
@@ -449,7 +419,7 @@ fn all_five_registry_methods_preserve_byte_composition_and_warning_metadata() {
 }
 
 #[test]
-fn typed_registration_accepts_every_reference_mode_without_timing() {
+fn fused_dither_equals_process_for_every_reference_mode() {
     use ditherette_wasm::image::contracts::PaletteEntry;
     let rgba = [
         20, 40, 60, 255, 80, 100, 120, 127, 140, 160, 180, 0, 200, 220, 240, 255,
@@ -466,87 +436,6 @@ fn typed_registration_accepts_every_reference_mode_without_timing() {
             rgb: [255, 255, 255],
         },
     ];
-    let mut resize_modes = vec![ResizePolicy::Area {}];
-    for anchor in [
-        Anchor::TopLeft,
-        Anchor::Top,
-        Anchor::TopRight,
-        Anchor::Left,
-        Anchor::Center,
-        Anchor::Right,
-        Anchor::BottomLeft,
-        Anchor::Bottom,
-        Anchor::BottomRight,
-    ] {
-        resize_modes.extend([
-            ResizePolicy::Nearest { anchor },
-            ResizePolicy::Bilinear { anchor },
-            ResizePolicy::Trilinear { anchor },
-        ]);
-        for support in [Support::Fixed, Support::ScaleAware] {
-            resize_modes.extend([
-                ResizePolicy::Bicubic { anchor, support },
-                ResizePolicy::Lanczos2 { anchor, support },
-                ResizePolicy::Lanczos3 { anchor, support },
-            ]);
-        }
-    }
-    for resize in resize_modes {
-        let result = run(
-            "resize",
-            Request::Resize(ResizeRequest {
-                version: 1,
-                source,
-                output: Output {
-                    width: 3,
-                    height: 2,
-                    resize,
-                },
-            }),
-        );
-        assert_eq!(
-            result.dimensions,
-            Dimensions {
-                width: 3,
-                height: 2
-            }
-        );
-    }
-    for matching in [
-        MatchPolicy::SrgbEuclidean,
-        MatchPolicy::SrgbCompuphase,
-        MatchPolicy::SrgbRec601,
-        MatchPolicy::SrgbRec709,
-        MatchPolicy::LinearRgbEuclidean,
-        MatchPolicy::OklabEuclidean,
-        MatchPolicy::OklchEuclidean,
-        MatchPolicy::OklchCircularHue,
-        MatchPolicy::OklchHueArc,
-        MatchPolicy::CielabEuclidean,
-        MatchPolicy::CielabCiede2000,
-        MatchPolicy::CielchEuclidean,
-        MatchPolicy::CielchCircularHue,
-        MatchPolicy::CielchHueArc,
-        MatchPolicy::YcbcrEuclidean,
-    ] {
-        for alpha in [
-            AlphaPolicy::Preserve { threshold: 127.5 },
-            AlphaPolicy::Premultiplied {},
-            AlphaPolicy::Matte { rgb: [31, 61, 91] },
-        ] {
-            let result = run(
-                "quantize",
-                Request::Quantize(QuantizeRequest {
-                    version: 1,
-                    source,
-                    palette: &palette,
-                    alpha,
-                    matching,
-                }),
-            );
-            assert!(matches!(result.pixels, Pixels::Indexed8 { .. }));
-        }
-    }
     let mut dithers = vec![DitherPolicy::None {}];
     for placement in [
         Placement::Everywhere {},

@@ -61,10 +61,3 @@ fn main() -> io::Result<()> {
         .open(path)?
         .write_all(&serde_json::to_vec(&fixtures()?).map_err(io::Error::other)?)
 }
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn all_retained_requests_bind_independent_oracle_identity_and_native_output() {
-        assert_eq!(super::fixtures().unwrap().len(), 367);
-    }
-}

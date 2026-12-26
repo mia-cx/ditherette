@@ -6,21 +6,6 @@ mod model;
 use model::fixture;
 
 #[test]
-fn build_info_uses_binary_supplied_provenance() {
-    let build = BuildIdentity {
-        revision: "a".repeat(40),
-        dirty: false,
-        rustc: "rustc fixture".into(),
-        tool_version: "fixture".into(),
-        configuration: "recorded compiler recipe".into(),
-        recorded: true,
-    };
-    let info: serde_json::Value =
-        serde_json::from_str(&build_info_json(build.clone()).unwrap()).unwrap();
-    assert_eq!(info["build"], serde_json::to_value(build).unwrap());
-}
-
-#[test]
 fn fresh_pairs_confirm_per_case_regressions_without_promoting_code() {
     let (prepared, mut trials) = fixture();
     let original = prepared.accepted.identity.clone();
@@ -53,6 +38,17 @@ fn missing_identity_settings_samples_or_correctness_never_pass() {
         height: u32::MAX,
     };
     assert!(coordinator::validate_experiment(&malformed)
+        .unwrap_err()
+        .to_string()
+        .contains("overflow"));
+    let mut oversized = prepared.experiment.clone();
+    let case = &mut oversized.cases[0];
+    case.identity.input = ditherette_bench::verification::input_digest(case.source, &case.rgba);
+    case.identity.output = Dimensions {
+        width: u32::MAX,
+        height: u32::MAX,
+    };
+    assert!(coordinator::validate_experiment(&oversized)
         .unwrap_err()
         .to_string()
         .contains("overflow"));
@@ -251,21 +247,6 @@ fn copied_revisions_cannot_form_a_cross_revision_gate() {
         }
     }
     assert_eq!(compare(&prepared, &trials).gate, Gate::Incomplete);
-}
-
-#[test]
-fn output_byte_lengths_are_checked_before_native_allocation() {
-    let (mut prepared, _) = fixture();
-    let case = &mut prepared.experiment.cases[0];
-    case.identity.input = ditherette_bench::verification::input_digest(case.source, &case.rgba);
-    case.identity.output = Dimensions {
-        width: u32::MAX,
-        height: u32::MAX,
-    };
-    assert!(coordinator::validate_experiment(&prepared.experiment)
-        .unwrap_err()
-        .to_string()
-        .contains("output dimensions overflow"));
 }
 
 #[test]

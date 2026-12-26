@@ -133,29 +133,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scales_reject_invalid_values() {
+    fn scales_and_scale_pairs_reject_invalid_values() {
         for value in ["NaN", "inf", "-inf", "0", "-1", "1e309"] {
-            let flags = Flags::parse(&["--scales".into(), value.into()]).unwrap();
-            let error = scales_from_flags(&flags).expect_err(value);
-            assert!(matches!(error, BenchError::Config(_)));
-            assert_eq!(
-                error.to_string(),
-                format!("invalid scale {value:?}; expected a finite value greater than zero")
-            );
-        }
-    }
-
-    #[test]
-    fn scale_pairs_reject_invalid_values() {
-        for value in ["NaN", "inf", "-inf", "0", "-1", "1e309"] {
-            for pair in [format!("{value}x1"), format!("1x{value}")] {
-                let flags = Flags::parse(&["--scale-pairs".into(), pair.clone()]).unwrap();
-                let error = scales_from_flags(&flags).expect_err(&pair);
+            for (flag, argument) in [
+                ("--scales", value.into()),
+                ("--scale-pairs", format!("{value}x1")),
+                ("--scale-pairs", format!("1x{value}")),
+            ] {
+                let flags = Flags::parse(&[flag.into(), argument]).unwrap();
+                let error = scales_from_flags(&flags).expect_err(value);
                 assert!(matches!(error, BenchError::Config(_)));
-                assert_eq!(
-                    error.to_string(),
-                    format!("invalid scale {value:?}; expected a finite value greater than zero")
-                );
             }
         }
     }

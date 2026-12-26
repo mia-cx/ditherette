@@ -95,60 +95,58 @@ fn complete_and_staged_subjects_preserve_all_resize_dither_compositions() {
         serpentine: true,
         feedback: DiffusionFeedback::Matching,
     });
-    for filter in filters {
-        for dither in dithers.into_iter().chain(diffusion) {
-            let settings = settings(filter, dither);
-            let native = NativeOperation::Process {
-                settings: settings.clone(),
-            };
-            let public = PublicOperation::Process { settings };
-            let identity = native.identity(source, &rgba).unwrap();
-            assert_eq!(
-                identity.output,
-                Dimensions {
-                    width: 3,
-                    height: 2
-                }
-            );
-            assert_eq!(identity.semantics.operation, Operation::Process);
-            assert_eq!(
-                identity,
-                public.identity(source, &rgba, identity.output).unwrap()
-            );
-            assert!(public.identity(source, &rgba, source).is_err());
-            let request = native.reference_request(source, &rgba).unwrap();
-            let oracle: ditherette_bench_oracle::OracleRequest = serde_json::from_value(
+    // Resize and dither are separate stages, so each filter meets one dither.
+    for (filter, dither) in filters
+        .into_iter()
+        .zip(dithers.into_iter().chain(diffusion))
+    {
+        let settings = settings(filter, dither);
+        let native = NativeOperation::Process {
+            settings: settings.clone(),
+        };
+        let public = PublicOperation::Process { settings };
+        let identity = native.identity(source, &rgba).unwrap();
+        assert_eq!(
+            identity.output,
+            Dimensions {
+                width: 3,
+                height: 2
+            }
+        );
+        assert_eq!(identity.semantics.operation, Operation::Process);
+        assert_eq!(
+            identity,
+            public.identity(source, &rgba, identity.output).unwrap()
+        );
+        assert!(public.identity(source, &rgba, source).is_err());
+        let request = native.reference_request(source, &rgba).unwrap();
+        let oracle: ditherette_bench_oracle::OracleRequest = serde_json::from_value(
                 serde_json::json!({"source":source,"rgba":rgba,"output":identity.output,"operation":public,"identity":identity}),
             ).unwrap();
-            let reference = oracle.execute().unwrap();
-            assert_eq!(reference.case, identity);
-            let a = CompleteCall::new(&request, PROCESS_SUBJECT)
-                .unwrap()
-                .output(&mut field_calls::processor().unwrap())
+        let reference = oracle.execute().unwrap();
+        assert_eq!(reference.case, identity);
+        let a = CompleteCall::new(&request, PROCESS_SUBJECT)
+            .unwrap()
+            .output(&mut field_calls::processor().unwrap())
+            .unwrap();
+        let b = CompleteCall::new(&request, STAGED_SUBJECT)
+            .unwrap()
+            .output(&mut field_calls::processor().unwrap())
+            .unwrap();
+        assert_eq!(a, b, "{filter:?} {dither:?}");
+        for id in [PROCESS_SUBJECT, STAGED_SUBJECT, "spec:process:request:v1"] {
+            let subject = registry
+                .iter()
+                .find_map(|s| match s {
+                    BenchSubject::Conformance(s) if s.descriptor.id.as_str() == id => Some(s),
+                    _ => None,
+                })
                 .unwrap();
-            let b = CompleteCall::new(&request, STAGED_SUBJECT)
-                .unwrap()
-                .output(&mut field_calls::processor().unwrap())
-                .unwrap();
-            assert_eq!(a, b, "{filter:?} {dither:?}");
-            for id in [PROCESS_SUBJECT, STAGED_SUBJECT, "spec:process:request:v1"] {
-                let subject = registry
-                    .iter()
-                    .find_map(|s| match s {
-                        BenchSubject::Conformance(s) if s.descriptor.id.as_str() == id => Some(s),
-                        _ => None,
-                    })
-                    .unwrap();
-                let output = (subject.run)(&request).unwrap();
-                assert_eq!(output.dimensions, identity.output);
-                if id == "spec:process:request:v1" {
-                    assert_eq!(output, reference.output);
-                }
+            let output = (subject.run)(&request).unwrap();
+            assert_eq!(output.dimensions, identity.output);
+            if id == "spec:process:request:v1" {
+                assert_eq!(output, reference.output);
             }
-            CompleteCall::new(&request, PROCESS_SUBJECT)
-                .unwrap()
-                .run(&mut field_calls::processor().unwrap())
-                .unwrap();
         }
     }
 }

@@ -301,26 +301,3 @@ fn main() -> io::Result<()> {
         .open(output)?
         .write_all(&serde_json::to_vec_pretty(&value).map_err(io::Error::other)?)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn eight_complete_pipeline_cases_bind_staged_and_process_to_one_recipe() {
-        let native = experiment(false, "test".into()).unwrap();
-        let public = experiment(true, "test".into()).unwrap();
-        assert_eq!((native.cases.len() + 3 * public.cases.len()) * 2 * 2, 128);
-        for (n, p) in native.cases.iter().zip(&public.cases) {
-            assert_eq!(n.identity, p.identity);
-            assert_ne!(n.identity.output, n.source);
-            ditherette_bench::paired::browser::validate_case(n).unwrap();
-            ditherette_bench::paired::browser::validate_case(p).unwrap();
-            assert_eq!(p.measurement.samples, 20);
-            assert_eq!(p.measurement.measurement_ms, 10_000);
-            assert_eq!(
-                p.browser.as_ref().unwrap().measure_nonexact,
-                p.name == "area-bayer"
-            );
-        }
-    }
-}

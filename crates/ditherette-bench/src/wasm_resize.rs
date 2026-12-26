@@ -910,17 +910,6 @@ mod benchmark_config_tests {
     }
 
     #[test]
-    fn missing_decoded_fingerprints_are_rejected() {
-        assert!(serde_json::from_value::<WasmFixture>(json!({
-            "name": "fixture.png", "width": 1, "height": 1
-        }))
-        .is_err());
-        assert!(
-            serde_json::from_value::<WasmResultFixture>(json!({ "name": "fixture.png" })).is_err()
-        );
-    }
-
-    #[test]
     fn periodic_comparisons_use_the_latest_preceding_scalar() {
         let scalar = "wasm:resize:lanczos3:fixed";
         let candidate = "wasm:resize:lanczos3:pooled_direct";

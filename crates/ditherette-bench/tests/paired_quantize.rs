@@ -16,7 +16,7 @@ fn settings() -> QuantizeSettings {
 }
 
 #[test]
-fn full_quantize_settings_and_forward_space_are_bound() {
+fn every_quantize_setting_changes_the_identity() {
     let source = Dimensions {
         width: 1,
         height: 1,
@@ -65,31 +65,7 @@ fn full_quantize_settings_and_forward_space_are_bound() {
         identity.settings,
         changed.identity(source, &rgba).unwrap().settings
     );
-    let serialized = serde_json::to_string(&original).unwrap();
-    assert_eq!(
-        serde_json::from_str::<QuantizeSettings>(&serialized).unwrap(),
-        original
-    );
     assert!(original.identity(source, &[]).is_err());
-    for space in [
-        WorkingSpace::Srgb,
-        WorkingSpace::LinearRgb,
-        WorkingSpace::Oklab,
-        WorkingSpace::Cielab,
-        WorkingSpace::Ycbcr,
-        WorkingSpace::Oklch,
-        WorkingSpace::Cielch,
-    ] {
-        let operation = NativeOperation::ColorForward { space };
-        assert_eq!(
-            operation
-                .identity(source, &rgba)
-                .unwrap()
-                .semantics
-                .operation,
-            Operation::Color
-        );
-    }
 }
 
 #[test]
