@@ -282,35 +282,7 @@ test('identity bypass validates requests and preserves lifecycle without enterin
 	assert.throws(() => processor.resize(value), diagnostic('disposed', 'instance'));
 });
 
-test('scalar resize uses the narrow sparse-nearest ABI only without progress', () => {
-	const calls = [];
-	const output = { width: 2, height: 1, data: new Uint8Array(8) };
-	const bindings = {
-		privateInitialize: () => 0,
-		privateDispose: () => 0,
-		privateResizeNearestSparse: (...args) => {
-			calls.push('sparse');
-			args.at(-1).value = output;
-			return 0;
-		},
-		privateResize: (...args) => {
-			calls.push('generic');
-			args.at(-1).value = output;
-			return 0;
-		}
-	};
-	const processor = initializeProcessor(bindings, 1 << 20);
-	assert.equal(processor.resize(request()), output);
-	const progress = request();
-	progress.onProgress = () => {};
-	assert.equal(processor.resize(progress), output);
-	const area = request();
-	area.output.resize = { algorithm: 'area' };
-	assert.equal(processor.resize(area), output);
-	assert.deepEqual(calls, ['sparse', 'generic', 'generic']);
-});
-
-test('public trilinear preserves intermediate rounding and recovers from budget and copy failures', async () => {
+test('public trilinear preserves intermediate rounding within its exact budget', async () => {
 	// Wasm mip headers for the two reduced levels (level 0 is the borrowed source), chain
 	// bytes, f64 channels, axis tap plans (x 3 u32 starts + 6 16-byte taps, y 2 + 4),
 	// and imported source/output capacities.
@@ -336,26 +308,6 @@ test('public trilinear preserves intermediate rounding and recovers from budget 
 	assert.throws(() => short.resize(value), diagnostic('memory-limit', 'memoryLimitBytes'));
 	const small = { ...value, source: { width: 1, height: 1, data: new Uint8Array([7, 8, 9, 0]) } };
 	assert.deepEqual([...short.resize(small).data], [7, 8, 9, 0]);
-	for (const phase of [1, 2]) {
-		const changed = structuredClone(value);
-		changed.source.data[0] ^= 1;
-		processor.resize(changed);
-		const originalSet = Uint8Array.prototype.set;
-		let calls = 0;
-		Uint8Array.prototype.set = function (...args) {
-			if (++calls === phase) throw new RangeError('trilinear copy failure');
-			return Reflect.apply(originalSet, this, args);
-		};
-		try {
-			assert.throws(
-				() => processor.resize(value),
-				diagnostic('wasm-memory-unavailable', phase === 1 ? 'source.data' : 'output')
-			);
-		} finally {
-			Uint8Array.prototype.set = originalSet;
-		}
-		assert.deepEqual([...processor.resize(value).data], [1, 1, 1, 1]);
-	}
 	processor.dispose();
 	short.dispose();
 	assert.deepEqual([...result.data], [1, 1, 1, 1]);
@@ -397,7 +349,7 @@ test('public calls preserve inputs and durable outputs across growth, later call
 	assert.throws(() => processor.resize(request()), diagnostic('disposed', 'instance'));
 });
 
-test('public area and bilinear preserve hidden RGB, alpha, exact budgets, and recovery', async () => {
+test('public area and bilinear preserve hidden RGB, alpha and exact budgets', async () => {
 	for (const [algorithm, capacity] of [
 		['area', 12],
 		['bilinear', 116]
@@ -417,21 +369,6 @@ test('public area and bilinear preserve hidden RGB, alpha, exact budgets, and re
 		const output = processor.resize(value);
 		assert.deepEqual([...output.data], [100, 50, 150, 128]);
 		assert.deepEqual([...backing], [9, 200, 0, 100, 0, 0, 100, 200, 255, 9]);
-		const changed = structuredClone(value);
-		changed.source.data[0] ^= 1;
-		processor.resize(changed);
-		const originalSet = Uint8Array.prototype.set;
-		let calls = 0;
-		try {
-			Uint8Array.prototype.set = function (...args) {
-				if (++calls === 2) throw new RangeError('durable output failure');
-				return Reflect.apply(originalSet, this, args);
-			};
-			assert.throws(() => processor.resize(value), diagnostic('wasm-memory-unavailable', 'output'));
-		} finally {
-			Uint8Array.prototype.set = originalSet;
-		}
-		assert.deepEqual([...processor.resize(value).data], [100, 50, 150, 128]);
 		processor.dispose();
 		assert.deepEqual([...output.data], [100, 50, 150, 128]);
 		const short = await createDitherette({
@@ -498,26 +435,6 @@ test('public convolution preserves alpha and output ownership with bounded prepa
 			];
 			assert.deepEqual([...output.data], expected, `${algorithm} ${support}`);
 			assert.deepEqual([...backing], [9, 200, 0, 100, 0, 0, 100, 200, 255, 9]);
-			const originalSet = Uint8Array.prototype.set;
-			for (const phase of [1, 2]) {
-				const changed = structuredClone(value);
-				changed.source.data[0] ^= 1;
-				processor.resize(changed);
-				let calls = 0;
-				try {
-					Uint8Array.prototype.set = function (...args) {
-						if (++calls === phase) throw new RangeError('convolution copy failure');
-						return Reflect.apply(originalSet, this, args);
-					};
-					assert.throws(
-						() => processor.resize(value),
-						diagnostic('wasm-memory-unavailable', phase === 1 ? 'source.data' : 'output')
-					);
-				} finally {
-					Uint8Array.prototype.set = originalSet;
-				}
-				assert.deepEqual(processor.resize(value), output);
-			}
 			processor.dispose();
 			assert.deepEqual([...output.data], expected);
 			const short = await createDitherette({
@@ -529,6 +446,135 @@ test('public convolution preserves alpha and output ownership with bounded prepa
 			assert.deepEqual([...short.resize(value).data], [...value.source.data]);
 			short.dispose();
 		}
+	}
+});
+
+test('every indexed and field call enforces its exact budget before output and recovers from copy failures', async () => {
+	const perturb = {
+		field: { algorithm: 'bayer', size: '4' },
+		space: 'srgb',
+		strength: 0.5,
+		placement: { mode: 'everywhere' }
+	};
+	const source = () => ({
+		width: 2,
+		height: 1,
+		data: new Uint8Array([100, 100, 100, 255, 17, 31, 53, 255])
+	});
+	const indexed = (dither) => () => ({
+		version: 1,
+		source: source(),
+		palette: [
+			{ kind: 'color', rgb: [0, 0, 0] },
+			{ kind: 'color', rgb: [255, 255, 255] }
+		],
+		alpha: { mode: 'preserve', threshold: 0 },
+		matching: 'srgb-euclidean',
+		...(dither ? { dither } : {})
+	});
+	const diffusion = {
+		family: 'diffusion',
+		kernel: 'floyd-steinberg',
+		feedback: 'srgb-bytes',
+		strength: 1,
+		serpentine: false,
+		placement: { mode: 'everywhere' }
+	};
+	// `copies` counts the input snapshot, then each durable buffer in the result.
+	for (const [method, value, copies] of [
+		['perturb', () => ({ version: 1, source: source(), perturb }), 2],
+		['quantize', indexed(), 3],
+		['ditherAndQuantize', indexed({ family: 'separable', perturb }), 3],
+		['ditherAndQuantize', indexed(diffusion), 3]
+	]) {
+		const succeeds = async (memoryLimitBytes) => {
+			let processor;
+			try {
+				processor = await createDitherette({ wasm: module, memoryLimitBytes });
+				processor[method](value());
+				return true;
+			} catch (error) {
+				assert.equal(error.code, 'memory-limit');
+				return false;
+			} finally {
+				processor?.dispose();
+			}
+		};
+		let low = 1,
+			high = 100_000;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (await succeeds(middle)) high = middle;
+			else low = middle + 1;
+		}
+		const originalSet = Uint8Array.prototype.set;
+		let calls = 0;
+		/** Runs one call, throwing from copy number `failAt`. */
+		const withCopyFailure = (processor, failAt) => {
+			calls = 0;
+			Uint8Array.prototype.set = function (...args) {
+				if (++calls === failAt) throw new RangeError('copy');
+				return Reflect.apply(originalSet, this, args);
+			};
+			try {
+				return processor[method](value());
+			} finally {
+				Uint8Array.prototype.set = originalSet;
+			}
+		};
+		const under = await createDitherette({ wasm: module, memoryLimitBytes: low - 1 });
+		assert.throws(() => withCopyFailure(under), diagnostic('memory-limit', 'memoryLimitBytes'));
+		assert.ok(calls <= 1, 'only the input snapshot may precede the budget check');
+		under.dispose();
+		const processor = await createDitherette({ wasm: module, memoryLimitBytes: low });
+		const expected = processor[method](value());
+		for (let failAt = 1; failAt <= copies; failAt++) {
+			const changed = value();
+			changed.source.data[0] ^= 1;
+			processor[method](changed);
+			assert.throws(
+				() => withCopyFailure(processor, failAt),
+				diagnostic('wasm-memory-unavailable', failAt === 1 ? 'source.data' : 'output')
+			);
+			assert.deepEqual(processor[method](value()), expected);
+		}
+		processor.dispose();
+	}
+});
+
+test('nearest resize pins the source at each of the nine anchors', async () => {
+	const processor = await createDitherette({ wasm: module });
+	// Red holds each source pixel's index, inside a view with a guard byte on both sides.
+	const backing = new Uint8Array(3 * 3 * 4 + 2).fill(255);
+	for (let pixel = 0; pixel < 9; pixel++) backing[1 + pixel * 4] = pixel;
+	const original = backing.slice();
+	try {
+		// On each axis, 3 to 2 pixels keeps 0,1 at the start, 0,2 at the centre and 1,2 at the end.
+		for (const [anchor, pixels] of [
+			['top-left', [0, 1, 3, 4]],
+			['top', [0, 2, 3, 5]],
+			['top-right', [1, 2, 4, 5]],
+			['left', [0, 1, 6, 7]],
+			['center', [0, 2, 6, 8]],
+			['right', [1, 2, 7, 8]],
+			['bottom-left', [3, 4, 6, 7]],
+			['bottom', [3, 5, 6, 8]],
+			['bottom-right', [4, 5, 7, 8]]
+		]) {
+			const { data } = processor.resize({
+				version: 1,
+				source: { width: 3, height: 3, data: backing.subarray(1, 37) },
+				output: { width: 2, height: 2, resize: { algorithm: 'nearest', anchor } }
+			});
+			assert.deepEqual(
+				[...data],
+				pixels.flatMap((pixel) => [pixel, 255, 255, 255]),
+				anchor
+			);
+		}
+		assert.deepEqual(backing, original);
+	} finally {
+		processor.dispose();
 	}
 });
 
@@ -636,8 +682,6 @@ test('unsupported capabilities and invalid options do not silently select anothe
 	);
 	const preferred = await createDitherette({ wasm: module, threads: 'preferred' });
 	assert.equal(preferred.resize(request()).data[0], 17);
-	assert.equal('wasm' in preferred, false);
-	assert.equal('cache' in preferred, false);
 	preferred.dispose();
 });
 

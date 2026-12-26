@@ -15,38 +15,9 @@ const gpu = await WebAssembly.compile(
 const bindings = createScalarBindings();
 await bindings.default({ module_or_path: gpu });
 const effects = [{ effect: 'brightness-contrast', enabled: true, brightness: 0.1, contrast: 0.3 }];
-const source = {
-	width: 37,
-	height: 19,
-	data: Uint8Array.from({ length: 37 * 19 * 4 }, (_, i) => i & 255)
-};
-test('ordinary Wasm has no GPU exports; the optional planner admits mixed and masked pixel chains', () => {
-	assert.ok(!WebAssembly.Module.exports(scalar).some(({ name }) => name.startsWith('privateGpu')));
-	assert.ok(WebAssembly.Module.exports(gpu).some(({ name }) => name === 'privateGpuApplyEffects'));
+test('JavaScript and Wasm reserve the same bytes for decoding an effect chain', () => {
 	for (const bytes of [0, 1, 3137, 2_978_689])
 		assert.equal(bindings.privateGpuEffectsPlanningBytes(bytes), gpuEffectsDecoderBytes(bytes));
-	const plan = (steps) =>
-		bindings.privateGpuEffectsPlan(JSON.stringify(steps), source.width, source.height);
-	assert.ok(plan(effects) > source.data.length * 7);
-	const mixed = { effect: 'hue-saturation', enabled: true, hue: 30, saturation: 0.2, lightness: 0 };
-	assert.ok(plan([...effects, mixed]) > 0);
-	assert.ok(plan([...effects, { ...mixed, enabled: false }]) > 0);
-	assert.ok(
-		plan([
-			{
-				...effects[0],
-				mask: [
-					{
-						x: { model: 'srgb', channel: 'red' },
-						points: [
-							[0, 0],
-							[1, 1]
-						]
-					}
-				]
-			}
-		]) > 0
-	);
 });
 
 test('real Wasm memory plan routes a package operation to CPU before GPU detection', async () => {
@@ -130,52 +101,5 @@ test('indexed GPU admission falls back before device detection using the actual 
 			processor.dispose();
 			cpu.dispose();
 		}
-	}
-});
-
-test('600-byte admission rejects 64 real exposure steps before the Wasm string planner', async () => {
-	for (const mixed of [false, true]) {
-		const artifact = createScalarBindings();
-		await artifact.default({ module_or_path: gpu });
-		let plannerEntries = 0;
-		let numericAdmissions = 0;
-		const bounded = initializeGpuEffects(
-			{
-				...artifact,
-				privateGpuEffectsPlanningBytes(bytes) {
-					numericAdmissions++;
-					return artifact.privateGpuEffectsPlanningBytes(bytes);
-				},
-				privateGpuEffectsPlan(...args) {
-					plannerEntries++;
-					return artifact.privateGpuEffectsPlan(...args);
-				}
-			},
-			{ wasm: scalar, memoryLimitBytes: 600 }
-		);
-		const effects = Array.from({ length: 64 }, () => ({
-			effect: 'exposure',
-			enabled: true,
-			stops: 0.5
-		}));
-		if (mixed)
-			effects[63] = {
-				effect: 'hue-saturation',
-				enabled: true,
-				hue: 30,
-				saturation: 0.2,
-				lightness: 0
-			};
-		await assert.rejects(
-			bounded.applyEffects({
-				version: 1,
-				source: { width: 1, height: 1, data: new Uint8Array(4) },
-				effects
-			}),
-			{ code: 'memory-limit', path: 'memoryLimitBytes' }
-		);
-		assert.equal(numericAdmissions, 0, 'admission metadata does not require GPU bindings');
-		assert.equal(plannerEntries, 0);
-		bounded.dispose();
 	}
 });

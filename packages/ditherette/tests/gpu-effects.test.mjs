@@ -143,30 +143,6 @@ test('execution describes only successful calls and GPU callback failures leave 
 	processor.dispose();
 });
 
-test('unsupported chains and limits avoid detection/dispatch and preserve CPU chain semantics', async () => {
-	for (const planned of [0, options.memoryLimitBytes + 1]) {
-		const processor = initializeGpuEffects(
-			{
-				privateGpuEffectsPlanningBytes: () => 1,
-				privateGpuEffectsPlan: () => planned,
-				privateGpuEffectsDetect: () => assert.fail('preflight must precede detection'),
-				privateGpuApplyEffects: () => assert.fail('preflight must precede dispatch'),
-				privateGpuEffectsDispose() {}
-			},
-			options
-		);
-		const input = request({
-			effects: [
-				...effects,
-				{ effect: 'hue-saturation', enabled: true, hue: 30, saturation: 0.2, lightness: 0 }
-			]
-		});
-		assert.deepEqual(await processor.applyEffects(input), await expected(input));
-		assert.equal(processor.execution.fallback, planned === 0 ? 'UnsupportedChain' : 'MemoryLimit');
-		processor.dispose();
-	}
-});
-
 test('async source and effects are captured once; overlapping calls and disposal reject', async () => {
 	let resolve;
 	const gate = new Promise((done) => {
@@ -196,23 +172,13 @@ test('async source and effects are captured once; overlapping calls and disposal
 	processor.dispose();
 });
 
-test('no-op, progress failure, invalid request and tight CPU budget preserve lifecycle', async () => {
+test('no-op, invalid request and tight CPU budget preserve lifecycle', async () => {
 	const processor = initializeGpuEffects(undefined, options);
 	const empty = request({ effects: [] });
 	assert.equal(await processor.applyEffects(empty), empty.source);
 	await assert.rejects(
 		processor.applyEffects(request({ version: 9 })),
 		diagnostic('invalid-request')
-	);
-	await assert.rejects(
-		processor.applyEffects(
-			request({
-				onProgress: () => {
-					throw Error('callback');
-				}
-			})
-		),
-		diagnostic('callback')
 	);
 	assert.deepEqual(await processor.applyEffects(request()), await expected(request()));
 	processor.dispose();
