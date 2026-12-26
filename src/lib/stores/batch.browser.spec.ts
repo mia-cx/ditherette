@@ -186,3 +186,17 @@ it('stretches every following image, and spaces its group by the same amount', a
 	expect(canvasOrigin(second!, batch.get()!)).toEqual({ x: 1300, y: 1100 });
 	expect(canvasOrigin(first!, batch.get()!)).toEqual({ x: 1000, y: 1000 });
 });
+
+it("drops an image's own stretch when the folder locks the aspect ratio again", async () => {
+	await openBatch([await png('rooms/1.png'), await png('rooms/2.png')]);
+	const [first, second] = batch.get()!.items;
+	updateOutputSettings({ lockAspect: false, scaleFactor: 1 });
+	await selectBatchItem(second!.id);
+	setOwnSettings(true);
+	updateOutputSettings({ stretch: 2 });
+	await selectBatchItem(first!.id);
+	updateOutputSettings({ lockAspect: true, stretch: 1 });
+
+	await selectBatchItem(second!.id);
+	expect(outputSettings.get()).toMatchObject({ width: 4, height: 2, lockAspect: true });
+});

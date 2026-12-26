@@ -153,8 +153,10 @@ function overridesFrom(settings: BatchSettings, defaults: BatchSettings): BatchO
 
 function settingsFor(item: BatchItem, defaults: BatchSettings): BatchSettings {
 	const overrides = item.overrides ?? {};
+	const output = { ...defaults.output, ...overrides.output };
 	return {
-		output: { ...defaults.output, ...overrides.output },
+		// The lock and the stretch can come from different places, and a locked image has no stretch.
+		output: output.lockAspect ? { ...output, stretch: 1 } : output,
 		dither: { ...defaults.dither, ...overrides.dither },
 		colorSpace: overrides.colorSpace ?? defaults.colorSpace,
 		effects: overrides.effects ?? defaults.effects
@@ -375,9 +377,11 @@ export function canvasOrigin(item: BatchItem, current: Batch): Point | undefined
 }
 
 /** Whether `item` has its own scale or stretch, so it no longer lines up with its group. */
-export function hasOwnScale(item: BatchItem) {
-	const own = item.overrides?.output;
-	return own?.scaleFactor !== undefined || own?.stretch !== undefined;
+export function hasOwnScale(item: BatchItem, { defaults }: Batch) {
+	const { output } = settingsFor(item, defaults);
+	return (
+		output.scaleFactor !== defaults.output.scaleFactor || output.stretch !== defaults.output.stretch
+	);
 }
 
 /** Anchor the selected image's group where a `.wplace` export of that image sits on the map. */

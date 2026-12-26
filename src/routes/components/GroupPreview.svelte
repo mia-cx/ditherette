@@ -114,6 +114,8 @@
 			height: Math.max(...sized.map(bottom)) - top
 		};
 	});
+	/** The group's stretch, which rooms leave out because they measure in source pixels. */
+	const stretch = $derived($batch?.defaults.output.stretch ?? 1);
 	const outdated = $derived(rooms.filter((room) => !room.output || room.stale).length);
 
 	// Fit each group once its rooms are measured; after that the view stays where the user puts it.
@@ -134,8 +136,9 @@
 	function fit() {
 		if (!bounds) return;
 		const { width, height } = paneSize();
-		zoom = clampZoom(Math.min(width / bounds.width, height / bounds.height) * 0.95);
-		panX = (width - bounds.width * zoom) / 2;
+		const shownWidth = bounds.width * Math.max(1, stretch);
+		zoom = clampZoom(Math.min(width / shownWidth, height / bounds.height) * 0.95);
+		panX = (width - shownWidth * zoom) / 2;
 		panY = (height - bounds.height * zoom) / 2;
 	}
 
@@ -277,9 +280,11 @@
 		};
 	}
 
-	const stageStyle = $derived(
-		`transform: translate(${panX}px, ${panY}px) scale(${zoom}); transform-origin: 0 0;`
-	);
+	/** Outputs show the group's stretch. A/B reveal stretches the sources too, so both sides line up. */
+	const stageStyle = (side: 'source' | 'output') => {
+		const across = side === 'output' || mode === 'ab-reveal' ? zoom * stretch : zoom;
+		return `transform: translate(${panX}px, ${panY}px) scale(${across}, ${zoom}); transform-origin: 0 0;`;
+	};
 	const roomStyle = (room: (typeof rooms)[number], side: 'source' | 'output' = 'source') => {
 		const width = side === 'output' ? (room.outputWidth ?? room.width) : room.width;
 		const height = side === 'output' ? (room.outputHeight ?? room.height) : room.height;
@@ -456,7 +461,7 @@
 </figure>
 
 {#snippet sourceStage()}
-	<div class="pointer-events-none absolute top-0 left-0" style={stageStyle}>
+	<div class="pointer-events-none absolute top-0 left-0" style={stageStyle('source')}>
 		{#each rooms as room (room.item.id)}
 			<div
 				class="absolute overflow-hidden"
@@ -480,7 +485,7 @@
 {/snippet}
 
 {#snippet outputStage()}
-	<div class="pointer-events-none absolute top-0 left-0" style={stageStyle}>
+	<div class="pointer-events-none absolute top-0 left-0" style={stageStyle('output')}>
 		{#each rooms as room (room.item.id)}
 			<div class="absolute" style={roomStyle(room, 'output')} title={room.item.path}>
 				{#if room.output}
@@ -498,7 +503,7 @@
 {/snippet}
 
 {#snippet hitLayer(side: 'source' | 'output')}
-	<div class="absolute top-0 left-0" style={stageStyle}>
+	<div class="absolute top-0 left-0" style={stageStyle(side)}>
 		{#each rooms as room (room.item.id)}
 			<div class="absolute" style={roomStyle(room, side)} data-room={room.item.id}></div>
 		{/each}

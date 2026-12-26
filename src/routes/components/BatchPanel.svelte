@@ -167,7 +167,7 @@
 						Load positions to export each image as a .wplace template.
 					{:else if !$selectedBatchItem?.position}
 						{placedCount} of {$batch.items.length} images have positions. This one doesn't.
-					{:else if hasOwnScale($selectedBatchItem)}
+					{:else if hasOwnScale($selectedBatchItem, $batch)}
 						This image has its own scale, so it won't line up with its group or get a .wplace
 						template.
 					{:else if selectedOrigin}

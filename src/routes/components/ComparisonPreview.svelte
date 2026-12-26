@@ -471,9 +471,12 @@
 	}
 
 	function outputFrame(pane: HTMLElement | undefined, width: number, height: number) {
-		// The output covers what it was made from; `fitFrame` adds the stretch.
+		// The output sits centred on what it was made from, in its own proportions: rounding a small
+		// size moves them off the source's, and its pixels should stay square.
 		const source = viewFocusSize() ?? { width, height };
-		return fitFrame(pane, source.width, source.height);
+		const frame = fitFrame(pane, source.width, source.height);
+		const ownWidth = frame.height * (width / height);
+		return { ...frame, left: frame.left + (frame.width - ownWidth) / 2, width: ownWidth };
 	}
 
 	function outputMediaStyle(
