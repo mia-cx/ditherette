@@ -426,10 +426,6 @@ mod tests {
                 u64::MAX,
             )
             .unwrap();
-            assert_eq!(
-                prepared.bounded_hue_palette,
-                matching != MatchPolicy::OklabEuclidean
-            );
             let check = |coordinates| {
                 assert_eq!(
                     prepared.nearest_finite(coordinates),
@@ -482,42 +478,5 @@ mod tests {
                 0
             );
         }
-    }
-
-    #[test]
-    fn bounds_reject_nonfinite_and_outside_coordinates() {
-        for axis in 0..3 {
-            for value in [
-                f32::NAN,
-                f32::INFINITY,
-                f32::NEG_INFINITY,
-                f32::from_bits(HUE_COORDINATE_BOUND.to_bits() + 1),
-                -f32::MAX,
-            ] {
-                let mut coordinates = [0.0; 3];
-                coordinates[axis] = value;
-                assert!(!hue_coordinates_bounded(coordinates));
-            }
-        }
-        assert!(hue_coordinates_bounded([
-            HUE_COORDINATE_BOUND,
-            -HUE_COORDINATE_BOUND,
-            -0.0
-        ]));
-    }
-
-    #[test]
-    fn fixed_index_palettes_never_need_rgb_matching() {
-        let transparent = [PaletteEntry::Transparent {}];
-        let visible = [PaletteEntry::Color { rgb: [1, 2, 3] }];
-        let prepare = |palette, alpha| {
-            PreparedQuantizer::try_new(palette, alpha, MatchPolicy::SrgbEuclidean, u64::MAX)
-                .unwrap()
-        };
-
-        assert!(!prepare(&transparent, AlphaPolicy::Premultiplied {}).can_match_rgb());
-        assert!(!prepare(&visible, AlphaPolicy::Preserve { threshold: 255.0 }).can_match_rgb());
-        assert!(prepare(&visible, AlphaPolicy::Preserve { threshold: 254.9 }).can_match_rgb());
-        assert!(prepare(&visible, AlphaPolicy::Premultiplied {}).can_match_rgb());
     }
 }

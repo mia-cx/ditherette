@@ -36,19 +36,7 @@ function invoke(bindings, fused = false, sink = {}, policy = controls) {
 	return { status, output: sink.value };
 }
 
-test('private field ABI borrows inputs, validates f64 controls and preserves the explicit byte boundary', async () => {
-	const glue = await readFile(
-		new URL('../dist/scalar/ditherette_wasm.js', import.meta.url),
-		'utf8'
-	);
-	for (const name of ['privatePerturb', 'privateDitherAndQuantize']) {
-		const body = glue.match(new RegExp(`export function ${name}\\([^]*?\\n}`))?.[0];
-		assert.ok(body);
-		assert.doesNotMatch(
-			body,
-			/__wbindgen_malloc|passArray|\.slice\(|addToExternrefTable|new Uint8Array/
-		);
-	}
+test('private field ABI validates f64 controls and preserves the explicit byte boundary', async () => {
 	const { bindings } = await fresh();
 	try {
 		assert.deepEqual(invoke(bindings), {

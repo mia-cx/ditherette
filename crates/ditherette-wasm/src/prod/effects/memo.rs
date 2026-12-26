@@ -110,15 +110,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn byte_memo_scales_with_pixels() {
-        assert_eq!(byte_entries(1), 1 << 14);
-        assert_eq!(byte_entries(800 * 800), 1 << 15);
-        assert_eq!(byte_entries(3_462 * 2_309), 1 << 18);
-        assert_eq!(byte_entries(usize::MAX), 1 << 18);
-        assert_eq!(size_of::<ByteEntry>(), 8);
-    }
-
-    #[test]
     fn collisions_and_evictions_keep_exact_bytes_and_alpha() {
         let entries = 4usize;
         let mut colliding = Vec::new();

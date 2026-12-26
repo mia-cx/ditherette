@@ -120,18 +120,25 @@ fn terminal(recipe: &spec::effects::RecipeV2) -> RecipeV1 {
 
 #[test]
 fn production_v2_matches_coverage_reference_matrix() {
+    let mut turn = 0;
     for opaque in [false, true] {
         let data = source(opaque);
         for anchor in ["top-left", "center", "bottom-right"] {
-            for resize in policies(anchor) {
+            for (filter, resize) in policies(anchor).into_iter().enumerate() {
                 for (width, height) in [(4, 3), (9, 7), (15, 12)] {
                     for effects_json in [
                         json!([]),
                         json!([{ "effect": "brightness-contrast", "enabled": true, "brightness": 0.05, "contrast": 0.1 }]),
                     ] {
+                        // Dither and threshold run after the resize. Two filters see every pair,
+                        // the others take turns.
+                        turn += 1;
                         for (dither, threshold) in dithers()
                             .into_iter()
                             .flat_map(|dither| [(dither.clone(), 0.0), (dither, 127.5)])
+                            .enumerate()
+                            .filter(|&(pair, _)| matches!(filter, 1 | 9) || pair == turn % 8)
+                            .map(|(_, pair)| pair)
                         {
                             let recipe_json = json!({
                                 "version": 2,

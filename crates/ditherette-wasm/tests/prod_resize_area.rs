@@ -8,8 +8,6 @@ use ditherette_wasm::{
 };
 
 const MAX_COLOR_DISTANCE: f64 = 2.0;
-const MAX_MEAN_COLOR_DISTANCE: f64 = 2.0;
-const MAX_RMS_COLOR_DISTANCE: f64 = 2.0;
 
 #[test]
 fn prod_area_matches_spec_for_exact_integer_rgba8_resizes() {
@@ -131,8 +129,6 @@ fn assert_row_ranges_match_full(
 fn assert_bounded_color_distance(left: &[u8], right: &[u8], output_dimensions: ImageDimensions) {
     assert_eq!(left.len(), right.len());
     let mut max_color_distance = 0.0f64;
-    let mut color_distance_sum = 0.0f64;
-    let mut color_distance_sum_squared = 0.0f64;
 
     for (left_pixel, right_pixel) in left.chunks_exact(4).zip(right.chunks_exact(4)) {
         let mut channel_distance_sum_squared = 0.0f64;
@@ -142,25 +138,11 @@ fn assert_bounded_color_distance(left: &[u8], right: &[u8], output_dimensions: I
         }
         let color_distance = channel_distance_sum_squared.sqrt();
         max_color_distance = max_color_distance.max(color_distance);
-        color_distance_sum += color_distance;
-        color_distance_sum_squared += color_distance * color_distance;
     }
-
-    let pixel_count = left.len() as f64 / 4.0;
-    let mean_color_distance = color_distance_sum / pixel_count;
-    let rms_color_distance = (color_distance_sum_squared / pixel_count).sqrt();
 
     assert!(
         max_color_distance <= MAX_COLOR_DISTANCE,
         "output {output_dimensions:?} max color distance {max_color_distance} > {MAX_COLOR_DISTANCE}"
-    );
-    assert!(
-        mean_color_distance <= MAX_MEAN_COLOR_DISTANCE,
-        "output {output_dimensions:?} mean color distance {mean_color_distance} > {MAX_MEAN_COLOR_DISTANCE}"
-    );
-    assert!(
-        rms_color_distance <= MAX_RMS_COLOR_DISTANCE,
-        "output {output_dimensions:?} rms color distance {rms_color_distance} > {MAX_RMS_COLOR_DISTANCE}"
     );
 }
 

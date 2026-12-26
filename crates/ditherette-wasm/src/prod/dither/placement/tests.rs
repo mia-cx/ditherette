@@ -166,40 +166,7 @@ fn cached_rows_preserve_production_contrast_and_masks_across_spaces_edges_and_sc
 }
 
 #[test]
-fn radius_one_retains_needed_slots_and_clamped_rows_share_one_conversion() {
-    let dimensions = ImageDimensions::new(3, 5).unwrap();
-    let bytes = vec![255; 3 * 5 * 4];
-    let source = ImageView::packed(&bytes, dimensions).unwrap();
-    let converter = Converter::new(PackedSpace::Srgb);
-    let mut scratch = [[0.0; 3]; 9];
-    let mut cache =
-        AdaptivePlacementRows::new(source, &converter, WorkingSpace::Srgb, 1, &mut scratch);
-    let row = cache.prepare_row(0);
-    assert!(std::ptr::eq(row.above.as_ptr(), row.center.as_ptr()));
-    assert_eq!(cache.tags.iter().flatten().count(), 2);
-    for y in 1..5 {
-        let tags = cache.tags;
-        // Sentinels prove a retained row is not needlessly converted again.
-        for (slot, tag) in tags.iter().enumerate() {
-            if let Some(tag) = tag {
-                cache.coordinates[slot * 3] = [*tag as f32 + 100.0; 3];
-            }
-        }
-        cache.prepare_row(y);
-        for (slot, tag) in tags.iter().enumerate() {
-            if tag.is_some_and(|row| (y - 1..=(y + 1).min(4)).contains(&row)) {
-                assert_eq!(cache.tags[slot], *tag);
-                assert_eq!(
-                    cache.coordinates[slot * 3],
-                    [tag.unwrap() as f32 + 100.0; 3]
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn rebinding_scratch_discards_prior_coordinates_and_ignores_source_alpha() {
+fn contrast_ignores_source_alpha() {
     let dimensions = ImageDimensions::new(3, 2).unwrap();
     let converter = Converter::new(PackedSpace::Oklab);
     let mut scratch = [[f32::NAN; 3]; 9];
@@ -220,6 +187,5 @@ fn rebinding_scratch_discards_prior_coordinates_and_ignores_source_alpha() {
             })
             .collect();
         assert_eq!(values, *baseline.get_or_insert_with(|| values.clone()));
-        scratch.fill([f32::NAN; 3]);
     }
 }

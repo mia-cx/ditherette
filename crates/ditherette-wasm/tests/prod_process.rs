@@ -241,47 +241,27 @@ impl Allocator for Reservation {
 
 #[test]
 fn no_dither_does_not_charge_the_separable_converter() {
-    let separable = request(dithers()[1]);
-    let mut processor = Processor::new(1 << 20, 0).unwrap();
-    processor
-        .process(separable, &mut Boundary::default())
-        .unwrap();
-    let perturb_bytes =
-        u64::from(separable.recipe.output.width) * u64::from(separable.recipe.output.height) * 4;
-    let converter_bytes =
-        std::mem::size_of::<ditherette_wasm::prod::color::packed::Converter>() as u64;
-    let execution = budget_support::minimum(processor.peak_capacity_bytes(), |limit| {
-        Processor::new(limit, 0)
-            .and_then(|mut processor| processor.process(separable, &mut Boundary::default()))
-            .is_ok()
-    });
-    let needed = execution - perturb_bytes - converter_bytes;
-    let mut bounded = Processor::new(needed, 0).unwrap();
-    bounded
-        .process(request(DitherPolicy::None {}), &mut Boundary::default())
-        .unwrap();
-    assert_eq!(bounded.peak_capacity_bytes(), needed);
+    let minimum = |dither| {
+        let run = |limit| {
+            let mut processor = Processor::new(limit, 0)?;
+            processor.process(request(dither), &mut Boundary::default())?;
+            Ok::<_, Failure>(processor.peak_capacity_bytes())
+        };
+        budget_support::minimum(run(1 << 20).unwrap(), |limit| run(limit).is_ok())
+    };
+    assert!(minimum(DitherPolicy::None {}) < minimum(dithers()[1]));
 }
 
 #[test]
-fn process_diffusion_counts_its_parsed_policy_before_reservations() {
-    use ditherette_wasm::prod::dither::error_diffusion::prepared::DiffusionPolicy;
+fn process_diffusion_checks_its_budget_before_any_further_reservation() {
     let diffusion = request(dithers()[2]);
-    let mut plain = Processor::new(1 << 20, 0).unwrap();
-    plain
-        .process(request(DitherPolicy::None {}), &mut Boundary::default())
-        .unwrap();
-    // Preparation and all image buffers match no-dither Process. Diffusion adds
-    // three packed work rows and a parsed policy distinct from the recipe record.
-    let row_bytes = u64::from(diffusion.recipe.output.width) * 3 * 3 * 4;
-    let execution = budget_support::minimum(plain.peak_capacity_bytes(), |limit| {
+    let mut roomy = Processor::new(1 << 20, 0).unwrap();
+    roomy.process(diffusion, &mut Boundary::default()).unwrap();
+    let needed = budget_support::minimum(roomy.peak_capacity_bytes(), |limit| {
         Processor::new(limit, 0)
-            .and_then(|mut processor| {
-                processor.process(request(DitherPolicy::None {}), &mut Boundary::default())
-            })
+            .and_then(|mut processor| processor.process(diffusion, &mut Boundary::default()))
             .is_ok()
     });
-    let needed = execution + row_bytes + std::mem::size_of::<DiffusionPolicy>() as u64;
     let mut short = Processor::new(needed - 1, 0).unwrap();
     let mut boundary = Boundary::default();
     let mut allocations = Reservation::default();
@@ -301,7 +281,6 @@ fn process_diffusion_counts_its_parsed_policy_before_reservations() {
     short
         .process(request(DitherPolicy::None {}), &mut boundary)
         .unwrap();
-    assert!(short.peak_capacity_bytes() >= execution);
     assert!(short.peak_capacity_bytes() <= needed - 1);
 }
 

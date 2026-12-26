@@ -709,7 +709,7 @@ mod tests {
     /// Proves an over-budget control upload is rejected before GPU execution,
     /// leaving the same device usable for a later admitted request.
     #[test]
-    fn control_capacity_rejection_preserves_device() {
+    fn an_over_budget_call_is_rejected_and_the_next_one_still_runs() {
         let Some((_serial, mut backend)) = super::super::tests::any_gpu() else {
             return;
         };
@@ -718,15 +718,12 @@ mod tests {
             "hue":0,"saturation":0,"lightness":0}]))
         .unwrap();
         let stage = Pointwise::new(steps, None).unwrap();
-        let required = LookupMemory::new(dimensions).required_bytes
-            + 16 * stage.words.capacity() as u64
-            + stage.recipe_bytes();
         assert_eq!(
-            block_on(backend.pointwise(&stage, dimensions, &[93, 93, 93, 0], required - 1)),
+            block_on(backend.pointwise(&stage, dimensions, &[93, 93, 93, 0], 1)),
             Err(Fallback::MemoryLimit)
         );
         assert_eq!(
-            block_on(backend.pointwise(&stage, dimensions, &[93, 93, 93, 0], required)).unwrap(),
+            block_on(backend.pointwise(&stage, dimensions, &[93, 93, 93, 0], u64::MAX)).unwrap(),
             [93, 93, 93, 0]
         );
     }

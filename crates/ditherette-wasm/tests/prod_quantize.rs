@@ -2,10 +2,7 @@ use ditherette_wasm::{
     image::{contracts::PaletteEntry, ImageDimensions, ImageView, Rgba8},
     prod::{
         self,
-        color::{
-            packed::{Converter, OrdinarySpace},
-            ColorSpaceF32,
-        },
+        color::packed::{Converter, OrdinarySpace},
         contract::request::{AlphaPolicy, MatchPolicy, QuantizeRequest, Source},
     },
     spec,
@@ -59,44 +56,6 @@ fn diffusion_hue_scores_match_frozen_bits() {
     }
 }
 
-const MODES: [(
-    MatchPolicy,
-    OrdinarySpace,
-    ColorSpaceF32,
-    spec::contract::request::WorkingSpace,
-); 5] = [
-    (
-        MatchPolicy::SrgbEuclidean,
-        OrdinarySpace::Srgb,
-        ColorSpaceF32::Srgb,
-        spec::contract::request::WorkingSpace::Srgb,
-    ),
-    (
-        MatchPolicy::LinearRgbEuclidean,
-        OrdinarySpace::LinearRgb,
-        ColorSpaceF32::LinearSrgb,
-        spec::contract::request::WorkingSpace::LinearRgb,
-    ),
-    (
-        MatchPolicy::OklabEuclidean,
-        OrdinarySpace::Oklab,
-        ColorSpaceF32::Oklab,
-        spec::contract::request::WorkingSpace::Oklab,
-    ),
-    (
-        MatchPolicy::CielabEuclidean,
-        OrdinarySpace::Cielab,
-        ColorSpaceF32::Cielab,
-        spec::contract::request::WorkingSpace::Cielab,
-    ),
-    (
-        MatchPolicy::YcbcrEuclidean,
-        OrdinarySpace::Ycbcr,
-        ColorSpaceF32::YCbCr,
-        spec::contract::request::WorkingSpace::Ycbcr,
-    ),
-];
-
 fn request<'a>(
     data: &'a [u8],
     palette: &'a [PaletteEntry],
@@ -129,43 +88,6 @@ fn oracle(request: QuantizeRequest<'_>) -> ditherette_wasm::image::contracts::In
         matching: serde_json::from_value(serde_json::to_value(request.matching).unwrap()).unwrap(),
     })
     .unwrap()
-}
-
-#[test]
-fn packed_triplets_match_frozen_bits_and_preserve_landed_four_channel_api() {
-    let data: Vec<u8> = (0..4096u32)
-        .flat_map(|n| {
-            [
-                (n * 73) as u8,
-                (n * 31 + n / 256) as u8,
-                (n * 17 + 113) as u8,
-                n as u8,
-            ]
-        })
-        .collect();
-    let original = data.clone();
-    let source = ImageView::<Rgba8>::packed(&data, ImageDimensions::new(256, 16).unwrap()).unwrap();
-    for (_, space, legacy_space, reference_space) in MODES {
-        let converter = Converter::new(space);
-        let mut packed = vec![0.0; 4096 * 3];
-        converter.rgba8_into(source, &mut packed);
-        let legacy = prod::color::rgba8_to_color_space_f32(source, legacy_space, false);
-        for ((rgb, actual), old) in data
-            .chunks_exact(4)
-            .zip(packed.chunks_exact(3))
-            .zip(legacy.chunks_exact(4))
-        {
-            let expected =
-                spec::color::rgb8_to_coordinates([rgb[0], rgb[1], rgb[2]], reference_space);
-            assert_eq!(
-                actual.iter().copied().map(f32::to_bits).collect::<Vec<_>>(),
-                expected.map(f32::to_bits)
-            );
-            assert_eq!(actual, &old[..3]);
-            assert_eq!(old[3], f32::from(rgb[3]) / 255.0);
-        }
-    }
-    assert_eq!(data, original);
 }
 
 #[test]
@@ -289,38 +211,6 @@ fn all_matching() -> [MatchPolicy; 15] {
         CielchCircularHue,
         CielchHueArc,
     ]
-}
-
-#[test]
-fn packed_cylindrical_conversion_retains_frozen_neutral_and_hue_bits() {
-    for (space, reference) in [
-        (
-            OrdinarySpace::Oklch,
-            spec::contract::request::WorkingSpace::Oklch,
-        ),
-        (
-            OrdinarySpace::Cielch,
-            spec::contract::request::WorkingSpace::Cielch,
-        ),
-    ] {
-        let converter = Converter::new(space);
-        for n in 0..4096u32 {
-            let rgb = if n < 256 {
-                [n as u8; 3]
-            } else {
-                [(n * 73) as u8, (n * 31 + n / 256) as u8, (n * 17) as u8]
-            };
-            let actual = converter.coordinates(rgb);
-            assert_eq!(
-                actual.map(f32::to_bits),
-                spec::color::rgb8_to_coordinates(rgb, reference).map(f32::to_bits)
-            );
-            assert!(actual[2] >= 0.0 && actual[2] < std::f32::consts::TAU);
-            if n < 256 {
-                assert_eq!([actual[1].to_bits(), actual[2].to_bits()], [0, 0]);
-            }
-        }
-    }
 }
 
 #[test]

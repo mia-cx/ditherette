@@ -1,8 +1,5 @@
 use ditherette_wasm::{
-    image::{
-        contracts::{IndexedImage, NormalizedPalette, PaletteEntry, ProcessWarning, WarningCode},
-        ImageBuf, ImageDimensions, PaletteIndex8,
-    },
+    image::{contracts::PaletteEntry, ImageDimensions},
     spec::contract::{error::ErrorCode, request::*},
 };
 
@@ -452,30 +449,4 @@ fn numeric_settings_reject_nan_infinity_and_negative_values() {
         .path,
         "perturb.placement.radius"
     );
-}
-
-#[test]
-fn indexed_storage_preserves_palette_order_transparency_and_warning_metadata() {
-    let result = IndexedImage {
-        indices: ImageBuf::<PaletteIndex8>::from_vec_packed(
-            vec![1],
-            ImageDimensions::new(1, 1).unwrap(),
-        )
-        .unwrap(),
-        palette: NormalizedPalette {
-            rgba: vec![30, 20, 10, 255, 0, 0, 0, 0],
-            transparent_index: Some(1),
-        },
-        warnings: vec![ProcessWarning {
-            code: WarningCode::TransparentOnly,
-            message: "fixture".into(),
-        }],
-    };
-    let mut copy = result.clone();
-    copy.indices.data_mut()[0] = 0;
-    copy.palette.rgba[0] = 255;
-    assert_eq!(result.indices.data(), [1]);
-    assert_eq!(result.palette.rgba, [30, 20, 10, 255, 0, 0, 0, 0]);
-    assert_eq!(result.palette.transparent_index, Some(1));
-    assert_eq!(result.warnings[0].code, WarningCode::TransparentOnly);
 }

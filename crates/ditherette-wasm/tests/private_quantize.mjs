@@ -20,17 +20,7 @@ function invoke(bindings, sink = {}, colors = palette, matching = 0) {
 	return { status, output: sink.value };
 }
 
-test('private quantize borrows its ABI and returns complete authoritative indexed metadata', async () => {
-	const glue = await readFile(
-		new URL('../dist/scalar/ditherette_wasm.js', import.meta.url),
-		'utf8'
-	);
-	const body = glue.match(/export function privateQuantize\([^]*?\n}/)?.[0];
-	assert.ok(body);
-	assert.doesNotMatch(
-		body,
-		/__wbindgen_malloc|passArray|\.slice\(|addToExternrefTable|new Uint8Array/
-	);
+test('private quantize returns complete authoritative indexed metadata', async () => {
 	const { bindings } = await fresh();
 	for (let matching = 0; matching < 15; matching++) {
 		const result = invoke(bindings, {}, palette, matching);

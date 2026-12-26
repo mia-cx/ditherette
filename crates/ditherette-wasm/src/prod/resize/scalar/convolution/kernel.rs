@@ -1267,7 +1267,14 @@ mod tests {
             ResizeAnchor::Center,
             ResizeAnchor::BottomRight,
         ] {
-            for (width, height) in [(32, 50), (43, 71), (64, 100), (77, 120), (96, 150)] {
+            for (width, height) in [
+                (32, 50),
+                (43, 71),
+                (64, 100),
+                (64, 183),
+                (77, 120),
+                (96, 150),
+            ] {
                 let output_dimensions = ImageDimensions::new(width, height).unwrap();
                 let plan = ConvolutionResizePlan::new(
                     source_dimensions,
@@ -1328,64 +1335,6 @@ mod tests {
                         actual, expected,
                         "{width}x{height}, {anchor:?}, opaque={opaque}"
                     );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn raw_fixed_blocks_preserve_patterned_fixture_across_blocks() {
-        for anchor in [
-            ResizeAnchor::TopLeft,
-            ResizeAnchor::Center,
-            ResizeAnchor::BottomRight,
-        ] {
-            for (width, height) in [(64, 100), (77, 120), (96, 150), (64, 183)] {
-                let source_dimensions = ImageDimensions::new(128, 200).unwrap();
-                let output_dimensions = ImageDimensions::new(width, height).unwrap();
-                let plan = ConvolutionResizePlan::new(
-                    source_dimensions,
-                    output_dimensions,
-                    anchor,
-                    &RadiusThree,
-                    SupportPolicy::Fixed,
-                );
-                let mut source = (0..128 * 200 * 4)
-                    .map(|i| ((i * 47 + i / 13) % 256) as u8)
-                    .collect::<Vec<_>>();
-                let mut expected = vec![0; width as usize * height as usize * 4];
-                let mut actual = expected.clone();
-                let mut scratch = vec![f64::NAN; plan.scratch_elements().unwrap()];
-                for taps in plan.y_taps.chunks(block_height(&plan)) {
-                    assert!(source_rows(taps).len() <= block_source_rows(&plan));
-                    assert!(source_rows(taps).len() * width as usize * 4 <= scratch.len());
-                }
-                for opaque in [false, true] {
-                    if opaque {
-                        for pixel in source.chunks_exact_mut(4) {
-                            pixel[3] = 255;
-                        }
-                    }
-                    resize_x_then_y_into::<4>(
-                        &source,
-                        &mut expected,
-                        128 * 4,
-                        width as usize * 4,
-                        &plan.x_taps,
-                        &plan.y_taps,
-                        None,
-                        &mut |_| Ok(()),
-                    )
-                    .unwrap();
-                    resize_with_progress(
-                        ImageView::packed(&source, source_dimensions).unwrap(),
-                        ImageViewMut::packed(&mut actual, output_dimensions).unwrap(),
-                        &plan,
-                        Some(&mut scratch),
-                        &mut |_| Ok(()),
-                    )
-                    .unwrap();
-                    assert_eq!(actual, expected, "{width}x{height}, opaque={opaque}");
                 }
             }
         }

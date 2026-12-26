@@ -368,15 +368,6 @@ fn public_area_calls_budget_analysis_cancel_and_invalidate_it_between_sources() 
                 .and_then(|mut p| run(&mut p, &mut observe(&data), kind, 8))
                 .is_ok()
         });
-        eprintln!(
-            "kind{kind} peak{peak} minimum{minimum} analysis{} source{}",
-            if kind < 3 {
-                (70 * 12 + 3 * 70) * 12
-            } else {
-                (35 * 6 + 3 * 35) * 12
-            },
-            data.len()
-        );
         let failure = Processor::new(minimum - 1, 0)
             .and_then(|mut p| run(&mut p, &mut observe(&data), kind, 8))
             .unwrap_err();

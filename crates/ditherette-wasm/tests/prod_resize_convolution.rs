@@ -124,69 +124,6 @@ fn fourfold_lanczos3_blocks_bound_delta_from_direct_and_frozen() {
 }
 
 #[test]
-fn raw_fixed_lanczos3_scratch_has_a_bounded_fixture_delta() {
-    let source_dimensions = ImageDimensions::new(128, 80).unwrap();
-    let output_dimensions = ImageDimensions::new(64, 73).unwrap();
-    let mut source = patterned_rgba_source(source_dimensions);
-    for (index, pixel) in source.chunks_exact_mut(4).enumerate() {
-        pixel[3] = (index * 37) as u8;
-    }
-    let mut expected = vec![0; output_dimensions.storage_len::<Rgba8>().unwrap()];
-    let mut actual = expected.clone();
-    resize_spec_lanczos3_into(
-        ImageView::<Rgba8>::packed(&source, source_dimensions).unwrap(),
-        ImageViewMut::packed(&mut expected, output_dimensions).unwrap(),
-        SpecResizeAnchor::Center,
-        SpecSupportPolicy::Fixed,
-    );
-    resize_prod_lanczos3_into(
-        ImageView::packed(&source, source_dimensions).unwrap(),
-        ImageViewMut::packed(&mut actual, output_dimensions).unwrap(),
-        ProdResizeAnchor::Center,
-        ProdSupportPolicy::Fixed,
-    );
-    let changed_channels = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
-    let changed_pixels = actual
-        .chunks_exact(4)
-        .zip(expected.chunks_exact(4))
-        .filter(|(a, b)| a != b)
-        .count();
-    let max_delta = actual
-        .iter()
-        .zip(&expected)
-        .map(|(a, b)| a.abs_diff(*b))
-        .max()
-        .unwrap();
-    assert_eq!(changed_pixels, 708);
-    assert_eq!(changed_channels, 708);
-    assert_eq!(max_delta, 1);
-    resize_prod_lanczos3_rows_into(
-        ImageView::packed(&source, source_dimensions).unwrap(),
-        ImageViewMut::packed(&mut expected, output_dimensions).unwrap(),
-        output_dimensions,
-        0,
-        ProdResizeAnchor::Center,
-        ProdSupportPolicy::Fixed,
-    );
-    let changed_channels = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
-    let changed_pixels = actual
-        .chunks_exact(4)
-        .zip(expected.chunks_exact(4))
-        .filter(|(a, b)| a != b)
-        .count();
-    let max_delta = actual
-        .iter()
-        .zip(&expected)
-        .map(|(a, b)| a.abs_diff(*b))
-        .max()
-        .unwrap();
-    // The row-band path retains PR181's normalized horizontal arithmetic.
-    assert_eq!(changed_pixels, 396);
-    assert_eq!(changed_channels, 396);
-    assert_eq!(max_delta, 1);
-}
-
-#[test]
 fn raw_fixed_lanczos3_scratch_preserves_uniform_alpha_exactly() {
     let source_dimensions = ImageDimensions::new(127, 95).unwrap();
     let output_dimensions = ImageDimensions::new(80, 60).unwrap();

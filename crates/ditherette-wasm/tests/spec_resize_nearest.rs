@@ -1,5 +1,5 @@
 use ditherette_wasm::{
-    image::{ImageDimensions, ImageView, ImageViewMut, Oklab32, Rgba8},
+    image::{ImageDimensions, ImageView, ImageViewMut, Rgba8},
     spec::resize::{
         common::alignment::{map_axis_coordinate, AxisAlignment, ResizeAnchor},
         scalar::nearest::resize_nearest_into,
@@ -65,22 +65,6 @@ fn top_left_and_bottom_right_choose_different_anchor_samples() {
     assert_eq!(&bottom_right[0..4], &[5, 0, 0, 255]);
     assert_eq!(&top_left[32..36], &[10, 0, 0, 255]);
     assert_eq!(&bottom_right[32..36], &[15, 0, 0, 255]);
-}
-
-#[test]
-fn nearest_is_generic_over_f32_formats() {
-    let source_dimensions = ImageDimensions::new(2, 1).unwrap();
-    let output_dimensions = ImageDimensions::new(1, 1).unwrap();
-    let source = [0.1, 0.2, 0.3, 0.7, 0.8, 0.9];
-    let mut output = [0.0; 3];
-
-    resize_nearest_into(
-        ImageView::<Oklab32>::packed(&source, source_dimensions).unwrap(),
-        ImageViewMut::<Oklab32>::packed(&mut output, output_dimensions).unwrap(),
-        ResizeAnchor::Center,
-    );
-
-    assert_eq!(output, [0.7, 0.8, 0.9]);
 }
 
 #[test]

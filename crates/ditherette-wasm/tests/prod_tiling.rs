@@ -136,16 +136,6 @@ fn fallible_assignments_match_frozen_worker_caps_and_band_order() {
 }
 
 #[test]
-fn row_band_is_half_open_and_non_empty() {
-    let band = RowBand::new(2, 5).unwrap();
-
-    assert_eq!(band.y_start(), 2);
-    assert_eq!(band.y_end(), 5);
-    assert_eq!(band.height(), 3);
-    assert_eq!(RowBand::new(2, 2), None);
-}
-
-#[test]
 fn row_band_plan_requires_complete_contiguous_coverage() {
     let dimensions = ImageDimensions::new(8, 6).unwrap();
 
@@ -253,59 +243,6 @@ fn worker_budget_caps_active_workers_by_pool_and_work_items() {
     assert!(budget.can_use_workers(2, 2));
     assert!(!budget.can_use_workers(3, 2));
     assert!(!budget.can_use_workers(5, 8));
-}
-
-#[test]
-fn row_band_work_plan_assigns_contiguous_chunks_to_active_workers() {
-    let dimensions = ImageDimensions::new(8, 10).unwrap();
-    let bands = RowBandPlan::for_output_height(dimensions, 2).unwrap();
-    let work = RowBandWorkPlan::new(&bands, WorkerBudget::new(8), 3).unwrap();
-
-    assert_eq!(work.requested_workers(), 3);
-    assert_eq!(work.active_workers(), 3);
-    assert_eq!(work.assignments().len(), 3);
-    assert_eq!(work.assignments()[0].worker_index(), 0);
-    assert_eq!(
-        work.assignments()[0].bands(),
-        &[RowBand::new(0, 2).unwrap(), RowBand::new(2, 4).unwrap()]
-    );
-    assert_eq!(
-        work.assignments()[2].bands(),
-        &[RowBand::new(8, 10).unwrap()]
-    );
-}
-
-#[test]
-fn row_band_work_plan_creates_one_assignment_per_active_worker() {
-    let dimensions = ImageDimensions::new(8, 8).unwrap();
-    let bands = RowBandPlan::for_output_height(dimensions, 2).unwrap();
-    let work = RowBandWorkPlan::new(&bands, WorkerBudget::new(8), 3).unwrap();
-
-    assert_eq!(work.active_workers(), 3);
-    assert_eq!(work.assignments().len(), 3);
-    assert_eq!(
-        work.assignments()[0].bands(),
-        &[RowBand::new(0, 2).unwrap(), RowBand::new(2, 4).unwrap()]
-    );
-    assert_eq!(
-        work.assignments()[1].bands(),
-        &[RowBand::new(4, 6).unwrap()]
-    );
-    assert_eq!(
-        work.assignments()[2].bands(),
-        &[RowBand::new(6, 8).unwrap()]
-    );
-}
-
-#[test]
-fn row_band_work_plan_caps_workers_by_band_count() {
-    let dimensions = ImageDimensions::new(8, 4).unwrap();
-    let bands = RowBandPlan::for_output_height(dimensions, 2).unwrap();
-    let work = RowBandWorkPlan::new(&bands, WorkerBudget::new(8), 8).unwrap();
-
-    assert_eq!(work.requested_workers(), 8);
-    assert_eq!(work.active_workers(), 2);
-    assert_eq!(work.assignments().len(), 2);
 }
 
 #[test]

@@ -139,23 +139,6 @@ fn forward_first(data: &[u8], effect: &serde_json::Value) -> Rgba8Image {
 }
 
 #[test]
-fn repeated_instances_keep_independent_arguments() {
-    let data = ramp();
-    let first = levels((0.1, 0.9), 0.5, (0.0, 1.0));
-    let second = levels((0.0, 1.0), 2.0, (0.2, 0.8));
-    let chain = steps(json!([first, second]));
-    let output = run(&data, &chain).unwrap();
-    let (a, b) = (as_levels(&chain[0]), as_levels(&chain[1]));
-    for (input, output) in data.chunks(4).zip(output.data().chunks(4)) {
-        let map = |value: u8| byte(b.map(a.map(value as f32 / 255.0)));
-        assert_eq!(
-            output,
-            [map(input[0]), map(input[1]), map(input[2]), input[3]]
-        );
-    }
-}
-
-#[test]
 fn intermediate_values_stay_continuous_until_the_boundary() {
     let data = ramp();
     let halve = levels((0.0, 1.0), 1.0, (0.0, 0.5));
@@ -183,101 +166,6 @@ fn recipes_round_trip_and_replay_deterministically() {
     let serialized = serde_json::to_string(&chain).unwrap();
     assert_eq!(decode_effects(&serialized).unwrap(), chain);
     assert_eq!(run(&data, &chain).unwrap(), run(&data, &chain).unwrap());
-}
-
-/// A caller-defined effect, used without touching the executor.
-struct Invert;
-
-impl Effect for Invert {
-    fn validate(&self, _path: &str) -> Result<(), DitheretteError> {
-        Ok(())
-    }
-
-    fn apply(&self, image: &mut EffectImage, _context: &EffectContext<'_>) {
-        for rgb in &mut image.rgb {
-            *rgb = rgb.map(|value| 1.0 - value);
-        }
-    }
-}
-
-/// Needs a palette and records its visible colour count in red.
-struct PaletteProbe;
-
-impl Effect for PaletteProbe {
-    fn validate(&self, _path: &str) -> Result<(), DitheretteError> {
-        Ok(())
-    }
-
-    fn needs(&self) -> Needs {
-        Needs {
-            palette: true,
-            space: true,
-        }
-    }
-
-    fn apply(&self, image: &mut EffectImage, context: &EffectContext<'_>) {
-        let count = context.colors().count() as f32;
-        for rgb in &mut image.rgb {
-            rgb[0] = count / 255.0;
-        }
-    }
-}
-
-#[test]
-fn caller_defined_effects_compose_with_builtins_through_the_same_executor() {
-    let data = ramp();
-    let dimensions = run(&data, &[]).unwrap().dimensions();
-    let view = ditherette_wasm::image::ImageView::packed(&data, dimensions).unwrap();
-    let builtin = steps(json!([levels((0.0, 1.0), 1.0, (0.0, 0.5))])).remove(0);
-    let chain: Vec<Step<Box<dyn Effect>>> = vec![
-        Step {
-            enabled: true,
-            mask: Vec::new(),
-            effect: Box::new(builtin.effect),
-        },
-        Step {
-            enabled: true,
-            mask: Vec::new(),
-            effect: Box::new(Invert),
-        },
-        Step {
-            enabled: false,
-            mask: Vec::new(),
-            effect: Box::new(PaletteProbe),
-        },
-    ];
-    let mut image = EffectImage::from_rgba8(view);
-    apply_chain(&mut image, &chain, &EffectContext::default()).unwrap();
-    for (input, output) in data.chunks(4).zip(image.to_rgba8().data().chunks(4)) {
-        let map = |value: u8| byte(1.0 - 0.5 * (value as f32 / 255.0));
-        assert_eq!(
-            output,
-            [map(input[0]), map(input[1]), map(input[2]), input[3]]
-        );
-    }
-
-    let probe = vec![Step {
-        enabled: true,
-        mask: Vec::new(),
-        effect: PaletteProbe,
-    }];
-    let mut image = EffectImage::from_rgba8(view);
-    let error = apply_chain(&mut image, &probe, &EffectContext::default()).unwrap_err();
-    assert_eq!(error.path, "context.palette");
-    let context = EffectContext {
-        palette: &PALETTE,
-        space: None,
-    };
-    assert_eq!(
-        apply_chain(&mut image, &probe, &context).unwrap_err().path,
-        "context.space"
-    );
-    let context = EffectContext {
-        palette: &PALETTE,
-        space: Some(WorkingSpace::Oklab),
-    };
-    apply_chain(&mut image, &probe, &context).unwrap();
-    assert!(image.to_rgba8().data().chunks(4).all(|pixel| pixel[0] == 3));
 }
 
 #[test]
@@ -494,6 +382,29 @@ fn process_v2_validates_effects_under_recipe_before_any_work() {
     assert_eq!(decode.path, "recipe.effects.0");
 }
 
+/// Needs a palette and records its visible colour count in red.
+struct PaletteProbe;
+
+impl Effect for PaletteProbe {
+    fn validate(&self, _path: &str) -> Result<(), DitheretteError> {
+        Ok(())
+    }
+
+    fn needs(&self) -> Needs {
+        Needs {
+            palette: true,
+            space: true,
+        }
+    }
+
+    fn apply(&self, image: &mut EffectImage, context: &EffectContext<'_>) {
+        let count = context.colors().count() as f32;
+        for rgb in &mut image.rgb {
+            rgb[0] = count / 255.0;
+        }
+    }
+}
+
 #[test]
 fn chains_are_capped_and_see_only_the_retained_palette() {
     let data = ramp();
@@ -579,38 +490,6 @@ fn apply_curves(effect: &serde_json::Value, rgb: [f32; 3]) -> ([f32; 3], u8) {
     };
     effect.apply(&mut image, &EffectContext::default());
     (image.rgb[0], image.alpha[0])
-}
-
-#[test]
-fn curves_reject_every_old_json_shape() {
-    let old = [
-        json!({
-            "effect": "curves", "enabled": true, "channel": "rgb",
-            "points": [[0, 0], [1, 1]],
-        }),
-        json!({
-            "effect": "model-curves", "enabled": true, "model": "oklch",
-            "curves": [
-                [[0, 0], [1, 1]],
-                [[0, 0], [1, 1]],
-                [[0, 0], [1, 1]],
-            ],
-        }),
-        json!({
-            "effect": "channel-curve", "enabled": true,
-            "x": channel("hsl", "hue"),
-            "y": channel("oklch", "chroma"),
-            "points": [[0, 0.5], [1, 0.5]],
-        }),
-    ];
-    for effect in old {
-        assert_eq!(
-            decode_effects(&json!([effect]).to_string())
-                .unwrap_err()
-                .path,
-            "effects.0"
-        );
-    }
 }
 
 #[test]

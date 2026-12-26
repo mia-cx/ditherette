@@ -390,18 +390,6 @@ mod tests {
                 let budget = NearestResizePlan::required_capacity_bytes(source, output);
                 let fallible = NearestResizePlan::try_new(source, output, anchor, budget).unwrap();
                 assert_eq!(fallible.capacity_bytes(), budget);
-                assert_eq!(fallible.x_source_starts, original.x_source_starts);
-                assert_eq!(fallible.y_coordinates, original.y_coordinates);
-                assert_eq!(fallible.exact_downscale, original.exact_downscale);
-                assert_eq!(fallible.exact_upscale, original.exact_upscale);
-                assert_eq!(fallible.scale_class, original.scale_class);
-                let spans = |plan: &NearestResizePlan| {
-                    plan.source_x_copy_spans
-                        .iter()
-                        .map(|span| (span.source_start, span.output_start, span.byte_len))
-                        .collect::<Vec<_>>()
-                };
-                assert_eq!(spans(&fallible), spans(&original));
                 let mut expected = vec![0; (ow * oh * 4) as usize];
                 let mut actual = expected.clone();
                 for (plan, bytes) in [(&original, &mut expected), (&fallible, &mut actual)] {

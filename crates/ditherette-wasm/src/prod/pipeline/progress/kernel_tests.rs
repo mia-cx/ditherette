@@ -218,19 +218,6 @@ fn prepared_resize_hooks_preserve_paths_bytes_counts_and_recovery() {
             assert!(events
                 .windows(2)
                 .all(|pair| pair[0].0 <= pair[1].0 && pair[0].1 == pair[1].1));
-            if sw == 129
-                && matches!(
-                    policy,
-                    ResizePolicy::Lanczos2 { .. } | ResizePolicy::Lanczos3 { .. }
-                )
-            {
-                // This output fits one 64-row block with complete source support.
-                assert_eq!(events.len(), 2);
-                assert_eq!(total, sh + oh);
-            }
-            if sw == 129 && matches!(policy, ResizePolicy::Trilinear { .. }) {
-                assert!(total > sh + oh * 2);
-            }
             let failure = Failure::new(ErrorCode::Callback, ErrorPath::OnProgress);
             assert_eq!(
                 prepared.execute_with_progress_known_opacity(

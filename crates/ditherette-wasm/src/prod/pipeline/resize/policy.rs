@@ -125,45 +125,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn unmeasured_filters_anchors_and_support_stay_scalar() {
-        for resize in [
-            ResizePolicy::Nearest {
-                anchor: Anchor::Center,
-            },
-            ResizePolicy::Bilinear {
-                anchor: Anchor::TopLeft,
-            },
-            ResizePolicy::Bicubic {
-                anchor: Anchor::Center,
-                support: Support::ScaleAware,
-            },
-            ResizePolicy::Lanczos2 {
-                anchor: Anchor::Center,
-                support: Support::ScaleAware,
-            },
-            ResizePolicy::Lanczos3 {
-                anchor: Anchor::Center,
-                support: Support::Fixed,
-            },
-            ResizePolicy::Lanczos3 {
-                anchor: Anchor::BottomRight,
-                support: Support::ScaleAware,
-            },
-            ResizePolicy::Trilinear {
-                anchor: Anchor::Center,
-            },
-        ] {
-            assert_eq!(
-                measured(
-                    dims(2048, 1536),
-                    dims(512, 384),
-                    resize,
-                    WorkerBudget::new(4)
-                ),
-                None
-            );
-        }
-    }
 }

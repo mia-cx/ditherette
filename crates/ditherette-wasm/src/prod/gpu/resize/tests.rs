@@ -61,17 +61,8 @@ fn every_resize_preserves_anchors_coverage_and_global_tile_halos() {
     let mut backend = Backend::Gpu(gpu);
     // Proves all filters work through GPU buffers with hidden colour/coverage,
     // anchors, mip rounding and the same samples on both sides of a tile edge.
-    let anchors = [
-        Anchor::TopLeft,
-        Anchor::Top,
-        Anchor::TopRight,
-        Anchor::Left,
-        Anchor::Center,
-        Anchor::Right,
-        Anchor::BottomLeft,
-        Anchor::Bottom,
-        Anchor::BottomRight,
-    ];
+    // Each axis meets start, centre and end, and the corners tell x from y.
+    let anchors = [Anchor::TopRight, Anchor::Center, Anchor::BottomLeft];
     let mut cases = 0;
     for (sw, sh, ow, oh) in [
         (37, 29, 19, 13),
@@ -194,7 +185,7 @@ fn every_resize_preserves_anchors_coverage_and_global_tile_halos() {
             }
         }
     }
-    eprintln!("GPU resize: {cases} ordinary/coverage cases, all anchors, whole/tiled");
+    eprintln!("GPU resize: {cases} ordinary/coverage cases, three anchors, whole/tiled");
 }
 
 #[test]

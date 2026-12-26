@@ -133,77 +133,89 @@ fn policy(height: u32, workers: u32) -> ExecutionPolicy {
 }
 
 #[test]
-fn stage_overrides_preserve_automatic_and_explicit_other_stages() {
+fn a_stage_override_changes_only_its_own_stage() {
+    use crate::{image::contracts::PaletteEntry, prod::pipeline::process::ProcessRequest};
+    let palette = [
+        PaletteEntry::Color { rgb: [0; 3] },
+        PaletteEntry::Color { rgb: [255; 3] },
+    ];
+    // With two threads this area resize is a measured class, so it bands automatically.
+    let request = ProcessRequest {
+        source_width: 1537,
+        source_height: 1025,
+        palette: &palette,
+        recipe: RecipeV1 {
+            version: 1,
+            output: Output {
+                width: 769,
+                height: 513,
+                resize: ResizePolicy::Area {},
+            },
+            alpha: AlphaPolicy::Premultiplied {},
+            matching: MatchPolicy::OklabEuclidean,
+            dither: DitherPolicy::None {},
+        },
+    };
     let check = || {
-        let mut processor = Processor::new(1 << 20, 0).unwrap();
-        let measured = policy(16, 2).resize;
-        let automatic = processor
-            .preparation
-            .row_policy(ExecutionStage::Resize, measured);
-        #[cfg(feature = "threads")]
-        assert_eq!(automatic.unwrap().active_workers, 2);
-        #[cfg(not(feature = "threads"))]
-        assert_eq!(automatic, None);
-        assert_eq!(
+        let mut io = Io {
+            input: (0..1537 * 1025 * 4)
+                .map(|n| (n * 73 + n / 11) as u8)
+                .collect(),
+            events: Vec::new(),
+            caller: std::thread::current().id(),
+            fail: false,
+        };
+        // A fresh processor per run keeps cached stages from hiding their progress.
+        let mut run = |configure: &dyn Fn(&mut Processor)| {
+            let mut processor = Processor::new(64 << 20, 0).unwrap();
+            configure(&mut processor);
+            io.events.clear();
+            let output = processor.process(request, &mut io).unwrap();
+            let events = |stage| {
+                io.events
+                    .iter()
+                    .filter(|event| event.stage == stage)
+                    .count()
+            };
+            (output, events(Stage::Resize), events(Stage::Quantize))
+        };
+        let set = |processor: &mut Processor, stage, band: ExecutionPolicy| {
+            processor.set_execution_stage(stage, band.resize).unwrap();
+        };
+        let whole = run(&|processor| {
             processor
-                .preparation
-                .row_policy(ExecutionStage::Resize, policy(16, 8).resize),
-            None,
-            "automatic selection must not invent an unmeasured worker count"
-        );
+                .set_execution_policy(ExecutionPolicy::default())
+                .unwrap();
+        });
+        let automatic = run(&|_| {});
+        let banded = 1 + 513usize.div_ceil(2 * 100);
+        assert_eq!(automatic.0, whole.0);
+        assert_eq!(automatic.1 != whole.1, cfg!(feature = "threads"));
 
-        processor
-            .set_execution_stage(ExecutionStage::Resize, None)
-            .unwrap();
-        assert_eq!(
-            processor
-                .preparation
-                .row_policy(ExecutionStage::Resize, measured),
-            None
-        );
-        assert_eq!(
-            processor
-                .preparation
-                .row_policy(ExecutionStage::Indexed, measured),
-            automatic
-        );
+        // Turning resize bands off leaves indexing automatic, and the reverse.
+        let resize_off = run(&|processor| {
+            set(
+                processor,
+                ExecutionStage::Resize,
+                ExecutionPolicy::default(),
+            );
+        });
+        assert_eq!(resize_off, (whole.0.clone(), whole.1, automatic.2));
+        let indexed_bands = run(&|processor| {
+            set(processor, ExecutionStage::Indexed, policy(100, 2));
+        });
+        assert_eq!(indexed_bands, (whole.0.clone(), automatic.1, banded));
 
-        processor
-            .set_execution_stage(ExecutionStage::Indexed, policy(3, 8).resize)
-            .unwrap();
-        let indexed = processor
-            .preparation
-            .row_policy(ExecutionStage::Indexed, None)
-            .unwrap();
-        assert_eq!(indexed.height, 3);
-        #[cfg(feature = "threads")]
-        assert_eq!(
-            (indexed.workers.pool_size(), indexed.active_workers),
-            (2, 2)
-        );
-        assert_eq!(
-            processor
-                .preparation
-                .row_policy(ExecutionStage::Resize, measured),
-            None
-        );
-        assert_eq!(
-            processor
-                .preparation
-                .row_policy(ExecutionStage::Mixing, measured),
-            automatic
-        );
-
-        processor
-            .set_execution_policy(ExecutionPolicy::default())
-            .unwrap();
-        for stage in [
-            ExecutionStage::Resize,
-            ExecutionStage::Indexed,
-            ExecutionStage::Mixing,
-        ] {
-            assert_eq!(processor.preparation.row_policy(stage, measured), None);
-        }
+        // A second override keeps the first.
+        let both = run(&|processor| {
+            set(processor, ExecutionStage::Indexed, policy(100, 2));
+            set(
+                processor,
+                ExecutionStage::Resize,
+                ExecutionPolicy::default(),
+            );
+        });
+        assert_eq!(both, (whole.0.clone(), whole.1, banded));
     };
     #[cfg(feature = "threads")]
     rayon::ThreadPoolBuilder::new()

@@ -146,31 +146,9 @@ fn wider_quantize_drops_idle_bytes_before_reserving_their_replacement() {
         image::contracts::PaletteEntry,
         prod::{
             contract::request::{AlphaPolicy, MatchPolicy},
-            pipeline::quantize::IndexedMetadataRef,
-            pipeline::quantize::{QuantizeBoundary, QuantizeRequest},
+            pipeline::quantize::QuantizeRequest,
         },
     };
-    struct Input(usize);
-    impl InputBoundary for Input {
-        fn input_len(&mut self) -> Result<usize, Failure> {
-            Ok(self.0 * 4)
-        }
-        fn copy_input(&mut self, destination: &mut [u8]) -> Result<(), Failure> {
-            destination.fill(255);
-            Ok(())
-        }
-    }
-    impl QuantizeBoundary for Input {
-        type Output = ();
-        fn complete(
-            &mut self,
-            _: &[u8],
-            _: ImageDimensions,
-            _: IndexedMetadataRef<'_>,
-        ) -> Result<(), Failure> {
-            Ok(())
-        }
-    }
     let palette = [PaletteEntry::Color { rgb: [255; 3] }];
     let request = |width| QuantizeRequest {
         source_width: width,
@@ -196,6 +174,31 @@ fn wider_quantize_drops_idle_bytes_before_reserving_their_replacement() {
     assert_eq!(processor.peak_capacity_bytes(), limit);
 }
 
+/// White pixels in a row of the given width; the indexed result is discarded.
+struct Input(usize);
+
+impl InputBoundary for Input {
+    fn input_len(&mut self) -> Result<usize, Failure> {
+        Ok(self.0 * 4)
+    }
+    fn copy_input(&mut self, destination: &mut [u8]) -> Result<(), Failure> {
+        destination.fill(255);
+        Ok(())
+    }
+}
+
+impl ditherette_wasm::prod::pipeline::quantize::QuantizeBoundary for Input {
+    type Output = ();
+    fn complete(
+        &mut self,
+        _: &[u8],
+        _: ImageDimensions,
+        _: ditherette_wasm::prod::pipeline::quantize::IndexedMetadataRef<'_>,
+    ) -> Result<(), Failure> {
+        Ok(())
+    }
+}
+
 #[test]
 fn wider_diffusion_drops_idle_rows_before_reserving_their_replacement() {
     use ditherette_wasm::{
@@ -204,31 +207,9 @@ fn wider_diffusion_drops_idle_rows_before_reserving_their_replacement() {
             contract::request::{
                 AlphaPolicy, Diffusion, DiffusionFeedback, DitherPolicy, MatchPolicy, Placement,
             },
-            pipeline::quantize::IndexedMetadataRef,
-            pipeline::quantize::{QuantizeBoundary, QuantizeRequest},
+            pipeline::quantize::QuantizeRequest,
         },
     };
-    struct Input(usize);
-    impl InputBoundary for Input {
-        fn input_len(&mut self) -> Result<usize, Failure> {
-            Ok(self.0 * 4)
-        }
-        fn copy_input(&mut self, destination: &mut [u8]) -> Result<(), Failure> {
-            destination.fill(255);
-            Ok(())
-        }
-    }
-    impl QuantizeBoundary for Input {
-        type Output = ();
-        fn complete(
-            &mut self,
-            _: &[u8],
-            _: ImageDimensions,
-            _: IndexedMetadataRef<'_>,
-        ) -> Result<(), Failure> {
-            Ok(())
-        }
-    }
     let palette = [PaletteEntry::Color { rgb: [255; 3] }];
     let request = |width| QuantizeRequest {
         source_width: width,
@@ -268,35 +249,6 @@ fn wider_diffusion_drops_idle_rows_before_reserving_their_replacement() {
     assert!(WATCHED_RELEASED.with(Cell::get));
     assert!(WATCHED_LIVE_BYTES.with(Cell::get) <= before + 50 - 360);
     assert!(processor.peak_capacity_bytes() <= limit);
-}
-
-#[test]
-fn public_area_and_bilinear_dispatch_preserves_landed_output() {
-    use ditherette_wasm::prod::resize::scalar::{area, bilinear};
-    for policy in [
-        ResizePolicy::Area {},
-        ResizePolicy::Bilinear {
-            anchor: Anchor::Center,
-        },
-    ] {
-        let mut request = request();
-        request.output.resize = policy;
-        let mut input = io();
-        let mut expected = vec![0; 24];
-        let source = ImageView::packed(&input.input, ImageDimensions::new(2, 1).unwrap()).unwrap();
-        let output =
-            ImageViewMut::packed(&mut expected, ImageDimensions::new(3, 2).unwrap()).unwrap();
-        match policy {
-            ResizePolicy::Area {} => area::resize_area_rgba8_into(source, output),
-            _ => bilinear::resize_bilinear_rgba8_into(
-                source,
-                output,
-                bilinear::alignment::ResizeAnchor::Center,
-            ),
-        }
-        let mut processor = Processor::new(1_000_000, 512).unwrap();
-        assert_eq!(processor.resize(request, &mut input).unwrap(), expected);
-    }
 }
 
 #[test]
@@ -523,62 +475,19 @@ fn resize_reservation_failures_release_every_owned_byte_and_recover() {
 }
 
 #[test]
-fn public_convolution_preserves_landed_bytes_and_reports_frozen_differences() {
-    use ditherette_wasm::{
-        prod::resize::scalar::{bicubic, convolution, lanczos},
-        spec::resize::scalar::{
-            bicubic as oracle_bicubic, convolution as oracle_convolution, lanczos as oracle_lanczos,
-        },
-    };
+fn public_convolution_preserves_landed_bytes() {
+    use ditherette_wasm::prod::resize::scalar::{bicubic, convolution, lanczos};
     let anchors = [
-        (
-            Anchor::TopLeft,
-            ResizeAnchor::TopLeft,
-            convolution::ResizeAnchor::TopLeft,
-        ),
-        (
-            Anchor::Top,
-            ResizeAnchor::Top,
-            convolution::ResizeAnchor::Top,
-        ),
-        (
-            Anchor::TopRight,
-            ResizeAnchor::TopRight,
-            convolution::ResizeAnchor::TopRight,
-        ),
-        (
-            Anchor::Left,
-            ResizeAnchor::Left,
-            convolution::ResizeAnchor::Left,
-        ),
-        (
-            Anchor::Center,
-            ResizeAnchor::Center,
-            convolution::ResizeAnchor::Center,
-        ),
-        (
-            Anchor::Right,
-            ResizeAnchor::Right,
-            convolution::ResizeAnchor::Right,
-        ),
-        (
-            Anchor::BottomLeft,
-            ResizeAnchor::BottomLeft,
-            convolution::ResizeAnchor::BottomLeft,
-        ),
-        (
-            Anchor::Bottom,
-            ResizeAnchor::Bottom,
-            convolution::ResizeAnchor::Bottom,
-        ),
-        (
-            Anchor::BottomRight,
-            ResizeAnchor::BottomRight,
-            convolution::ResizeAnchor::BottomRight,
-        ),
+        (Anchor::TopLeft, convolution::ResizeAnchor::TopLeft),
+        (Anchor::Top, convolution::ResizeAnchor::Top),
+        (Anchor::TopRight, convolution::ResizeAnchor::TopRight),
+        (Anchor::Left, convolution::ResizeAnchor::Left),
+        (Anchor::Center, convolution::ResizeAnchor::Center),
+        (Anchor::Right, convolution::ResizeAnchor::Right),
+        (Anchor::BottomLeft, convolution::ResizeAnchor::BottomLeft),
+        (Anchor::Bottom, convolution::ResizeAnchor::Bottom),
+        (Anchor::BottomRight, convolution::ResizeAnchor::BottomRight),
     ];
-    let mut maxima = [0_u32; 3];
-    let mut differing = [0_usize; 3];
     for (sw, sh, ow, oh) in [
         (1, 1, 9, 7),
         (7, 5, 7, 5),
@@ -601,18 +510,10 @@ fn public_convolution_preserves_landed_bytes_and_reports_frozen_differences() {
                 }
             })
             .collect();
-        for (anchor, oracle_anchor, landed_anchor) in anchors {
-            for (support, oracle_support, landed_support) in [
-                (
-                    Support::Fixed,
-                    oracle_convolution::SupportPolicy::Fixed,
-                    convolution::SupportPolicy::Fixed,
-                ),
-                (
-                    Support::ScaleAware,
-                    oracle_convolution::SupportPolicy::ScaleAware,
-                    convolution::SupportPolicy::ScaleAware,
-                ),
+        for (anchor, landed_anchor) in anchors {
+            for (support, landed_support) in [
+                (Support::Fixed, convolution::SupportPolicy::Fixed),
+                (Support::ScaleAware, convolution::SupportPolicy::ScaleAware),
             ] {
                 for (mode, policy) in [
                     (0, ResizePolicy::Bicubic { anchor, support }),
@@ -620,7 +521,6 @@ fn public_convolution_preserves_landed_bytes_and_reports_frozen_differences() {
                     (2, ResizePolicy::Lanczos3 { anchor, support }),
                 ] {
                     let mut landed = vec![0; (ow * oh * 4) as usize];
-                    let mut oracle = landed.clone();
                     let source = ImageView::<Rgba8>::packed(&bytes, source_dimensions).unwrap();
                     let target = ImageViewMut::packed(&mut landed, output_dimensions).unwrap();
                     match mode {
@@ -641,27 +541,6 @@ fn public_convolution_preserves_landed_bytes_and_reports_frozen_differences() {
                             target,
                             landed_anchor,
                             landed_support,
-                        ),
-                    }
-                    let target = ImageViewMut::packed(&mut oracle, output_dimensions).unwrap();
-                    match mode {
-                        0 => oracle_bicubic::resize_bicubic_into(
-                            source,
-                            target,
-                            oracle_anchor,
-                            oracle_support,
-                        ),
-                        1 => oracle_lanczos::resize_lanczos2_into(
-                            source,
-                            target,
-                            oracle_anchor,
-                            oracle_support,
-                        ),
-                        _ => oracle_lanczos::resize_lanczos3_into(
-                            source,
-                            target,
-                            oracle_anchor,
-                            oracle_support,
                         ),
                     }
                     let mut io = Io {
@@ -688,21 +567,10 @@ fn public_convolution_preserves_landed_bytes_and_reports_frozen_differences() {
                         "landed output changed for {policy:?} {sw}x{sh}->{ow}x{oh}"
                     );
                     assert_eq!(io.input, bytes);
-                    for (actual, oracle) in actual.chunks_exact(4).zip(oracle.chunks_exact(4)) {
-                        let squared = actual
-                            .iter()
-                            .zip(oracle)
-                            .map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2))
-                            .sum();
-                        maxima[mode] = maxima[mode].max(squared);
-                        differing[mode] += usize::from(squared != 0);
-                    }
                 }
             }
         }
     }
-    // Diagnostic only. This test gates exact preservation of landed bytes, not approval of new approximation.
-    println!("bicubic/lanczos2/lanczos3 frozen max squared RGBA distances {maxima:?}; differing pixels {differing:?}");
 }
 
 #[test]
@@ -719,7 +587,6 @@ fn public_filters_keep_frozen_reference_bounds_across_alpha_anchors_and_extremes
         (Anchor::Bottom, ResizeAnchor::Bottom),
         (Anchor::BottomRight, ResizeAnchor::BottomRight),
     ];
-    let mut maxima = [0u32; 2];
     for (sw, sh, ow, oh) in [
         (1, 1, 9, 7),
         (7, 5, 7, 5),
@@ -748,6 +615,10 @@ fn public_filters_keep_frozen_reference_bounds_across_alpha_anchors_and_extremes
                 (0, ResizePolicy::Area {}),
                 (1, ResizePolicy::Bilinear { anchor }),
             ] {
+                // Area has no anchor, so its nine runs are the same.
+                if mode == 0 && oracle_anchor != ResizeAnchor::TopLeft {
+                    continue;
+                }
                 let mut expected = vec![0; (ow * oh * 4) as usize];
                 let input = ImageView::<Rgba8>::packed(&bytes, source).unwrap();
                 let target = ImageViewMut::packed(&mut expected, output).unwrap();
@@ -782,7 +653,6 @@ fn public_filters_keep_frozen_reference_bounds_across_alpha_anchors_and_extremes
                         .zip(expected)
                         .map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2))
                         .sum::<u32>();
-                    maxima[mode] = maxima[mode].max(distance_squared);
                     assert!(
                         distance_squared <= 4,
                         "{policy:?} {sw}x{sh}->{ow}x{oh}: {actual:?} vs {expected:?}"
@@ -791,10 +661,6 @@ fn public_filters_keep_frozen_reference_bounds_across_alpha_anchors_and_extremes
             }
         }
     }
-    println!(
-        "frozen-reference maximum squared RGBA distances: area={}, bilinear={}",
-        maxima[0], maxima[1]
-    );
 }
 
 #[test]

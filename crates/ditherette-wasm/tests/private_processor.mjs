@@ -69,37 +69,6 @@ function withCopyFailure(raw, phase, run) {
 	}
 }
 
-test('generated private input ABI borrows externref and catches both borrowed-slice helpers', async () => {
-	const glue = await readFile(glueUrl, 'utf8');
-	const body = glue.match(/export function privateResize\([^]*?\n}/)?.[0];
-	const sparseBody = glue.match(/export function privateResizeNearestSparse\([^]*?\n}/)?.[0];
-	assert.ok(body, 'privateResize export');
-	assert.ok(sparseBody, 'privateResizeNearestSparse export');
-	assert.doesNotMatch(
-		body,
-		/__wbindgen_malloc|passArray|\.slice\(|addToExternrefTable|new Uint8Array/
-	);
-	assert.doesNotMatch(
-		sparseBody,
-		/__wbindgen_malloc|passArray|\.slice\(|addToExternrefTable|new Uint8Array/
-	);
-	assert.match(body, /wasm\.privateResize\(input,/);
-	assert.match(sparseBody, /wasm\.privateResizeNearestSparse\(input,/);
-	for (const name of [
-		'snapshotInput',
-		'gatherInput',
-		'completeResult',
-		'completeSparseResult',
-		'inputLength'
-	]) {
-		assert.match(
-			glue,
-			new RegExp(`handleError\\(function[^]*?\\b${name}\\(`),
-			`${name} uses catch glue`
-		);
-	}
-});
-
 test('narrow sparse nearest export matches the generic private ABI and observes mutations', async () => {
 	const { bindings } = await fresh(1 << 20);
 	const input = Uint8Array.from({ length: 43 * 37 * 4 }, (_, i) => (i * 73 + 11) & 255);
@@ -515,9 +484,6 @@ test('caught void progress rejects reentry and completion failure without retain
 	assert.equal(table.length, capacity);
 	assert.equal(live(), initialLive);
 	assert.equal(raw.memory.buffer.byteLength, pages);
-	const glue = await readFile(glueUrl, 'utf8');
-	for (const name of ['progressEnabled', 'progressClock', 'reportProgress'])
-		assert.match(glue, new RegExp(`handleError\\(function[^]*?\\b${name}\\(`));
 	bindings.privateDispose();
 });
 

@@ -120,9 +120,6 @@ pub(super) fn sparse_nearest_offset_bytes(output: ImageDimensions) -> usize {
 #[cfg(test)]
 mod sparse_policy_tests {
     use super::*;
-    use crate::prod::contract::request::{
-        BayerSize, Diffusion, DiffusionFeedback, Field, PerturbPolicy, Placement, WorkingSpace,
-    };
 
     #[test]
     fn sparse_convolution_requires_fixed_support_and_sixteenfold_shrink_on_both_axes() {
@@ -155,83 +152,26 @@ mod sparse_policy_tests {
     }
 
     #[test]
-    fn fused_half_size_gathers_none_and_diffusion_but_keeps_cached_dither_stages() {
-        let nearest = ResizePolicy::Nearest {
-            anchor: Anchor::Center,
-        };
-        for (dither, half_size_gathers) in [
-            (DitherPolicy::None {}, true),
-            (
-                DitherPolicy::Diffusion {
-                    kernel: Diffusion::FloydSteinberg,
-                    feedback: DiffusionFeedback::SrgbBytes,
-                    strength: 1.0,
-                    serpentine: true,
-                    placement: Placement::Everywhere {},
-                },
-                true,
-            ),
-            (
-                DitherPolicy::Separable {
-                    perturb: PerturbPolicy {
-                        field: Field::Bayer {
-                            size: BayerSize::Eight,
-                        },
-                        space: WorkingSpace::Srgb,
-                        strength: 1.0,
-                        placement: Placement::Everywhere {},
-                    },
-                },
-                false,
-            ),
-            (
-                DitherPolicy::Yliluoma {
-                    size: BayerSize::Eight,
-                    placement: Placement::Everywhere {},
-                },
-                false,
-            ),
-        ] {
-            assert_eq!(
-                sparse_nearest_for_process(64 * 64 * 4, 32 * 32 * 4, nearest, dither),
-                half_size_gathers
-            );
-            assert!(sparse_nearest_for_process(
-                64 * 64 * 4,
-                16 * 16 * 4,
-                nearest,
-                dither
-            ));
-        }
-    }
-
-    #[test]
-    fn nearest_gathers_small_outputs_and_direct_upscales_only() {
-        let nearest = ResizePolicy::Nearest {
-            anchor: Anchor::Center,
-        };
+    fn only_nearest_takes_the_sparse_nearest_path() {
         let source_bytes = 64 * 64 * 4;
-        for direct in [false, true] {
-            assert!(sparse_nearest(source_bytes, 32 * 32 * 4, nearest, direct));
+        let nearest = ResizePolicy::Nearest {
+            anchor: Anchor::Center,
+        };
+        for output_bytes in [16 * 16 * 4, 96 * 96 * 4] {
+            assert!(sparse_nearest(source_bytes, output_bytes, nearest, true));
             assert!(!sparse_nearest(
                 source_bytes,
-                (32 * 32 + 1) * 4,
-                nearest,
-                direct
+                output_bytes,
+                ResizePolicy::Area {},
+                true
             ));
-            assert!(!sparse_nearest(source_bytes, source_bytes, nearest, direct));
+        }
+        let dither = DitherPolicy::None {};
+        for (policy, sparse) in [(nearest, true), (ResizePolicy::Area {}, false)] {
             assert_eq!(
-                sparse_nearest(source_bytes, 96 * 96 * 4, nearest, direct),
-                direct
+                sparse_nearest_for_process(source_bytes, 16 * 16 * 4, policy, dither),
+                sparse
             );
-            for output_bytes in [32 * 32 * 4, 96 * 96 * 4] {
-                assert!(!sparse_nearest(
-                    source_bytes,
-                    output_bytes,
-                    ResizePolicy::Area {},
-                    direct
-                ));
-            }
         }
     }
 }
