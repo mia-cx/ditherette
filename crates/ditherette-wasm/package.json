@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "pnpm build:scalar && pnpm build:threads && pnpm build:gpu",
+		"build": "pnpm run \"/^build:(scalar|threads|gpu)$/\"",
 		"build:scalar": "node scripts/build.mjs scalar",
 		"build:threads": "node scripts/build.mjs threads",
 		"build:gpu": "node scripts/build.mjs gpu",
