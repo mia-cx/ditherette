@@ -13,7 +13,7 @@ import type {
 	OutputSettings,
 	ProcessedImage
 } from '$lib/processing/types';
-import { clampOutputScale, fitOutputSizeToBounds } from '$lib/processing/types';
+import { scaledOutputSize } from '$lib/processing/types';
 import {
 	colorSpace,
 	ditherSettings,
@@ -84,7 +84,11 @@ export const batch = persistentAtom<Batch | null>('ditherette:batch', null, {
 	encode: JSON.stringify,
 	decode: (encoded) => {
 		try {
-			return JSON.parse(encoded) as Batch | null;
+			const saved = JSON.parse(encoded) as Batch | null;
+			if (!saved) return null;
+			// Batches saved before stretching existed have none, which means 1.
+			const output = { stretch: 1, ...saved.defaults.output };
+			return { ...saved, defaults: { ...saved.defaults, output } };
 		} catch {
 			return null;
 		}
@@ -123,7 +127,7 @@ const same = (left: unknown, right: unknown) =>
 function editorSettings(): BatchSettings {
 	const { width, height, crop, ...output } = outputSettings.get();
 	return {
-		output,
+		output: { stretch: 1, ...output },
 		dither: ditherSettings.get(),
 		colorSpace: colorSpace.get(),
 		effects: effectLayers.get()
@@ -187,7 +191,7 @@ function recordEdit() {
 	const requested = settingsFor(item, current.defaults).output.scaleFactor;
 	const capped = (base: CropRect | undefined) => {
 		const size = base ?? sourceMeta.get();
-		return size && clampOutputScale(requested, size.width, size.height);
+		return size && scaledOutputSize(size, requested, settings.output.stretch).scaleFactor;
 	};
 	if ([item.crop, crop].map(capped).includes(settings.output.scaleFactor))
 		settings.output.scaleFactor = requested;
@@ -220,27 +224,14 @@ function clearOutputs() {
 	staleOutputs.set(new Set());
 }
 
-/** The output size `scale` gives the source on screen, or its `crop`, as the Dimensions panel sizes it. */
-function sizeFor(scale: number, crop: CropRect | undefined) {
-	const base = crop ?? sourceMeta.get();
-	if (!base) return {};
-	const scaleFactor = clampOutputScale(scale, base.width, base.height);
-	return {
-		...fitOutputSizeToBounds(
-			Math.max(1, Math.round(base.width * scaleFactor)),
-			Math.max(1, Math.round(base.height * scaleFactor))
-		),
-		scaleFactor
-	};
-}
-
 /** Write `item`'s settings into the editor, sized for the source on screen. */
 function applySettings(item: BatchItem, defaults: BatchSettings) {
 	const settings = settingsFor(item, defaults);
+	const base = item.crop ?? sourceMeta.get();
 	updateOutputSettings({
 		...settings.output,
 		crop: item.crop,
-		...sizeFor(settings.output.scaleFactor, item.crop)
+		...(base && scaledOutputSize(base, settings.output.scaleFactor, settings.output.stretch))
 	});
 	ditherSettings.set(settings.dither);
 	colorSpace.set(settings.colorSpace);
@@ -319,9 +310,11 @@ export async function openBatch(files: readonly File[]) {
 	const items = images.map(({ path }) => ({ id: newId(), path }));
 	const blobs = new Map(items.map((item, index) => [item.id, images[index]!.file as Blob]));
 	const root = images[0]!.path.split('/');
+	const settings = editorSettings();
 	const opened: Batch = {
 		name: root.length > 1 ? root[0]! : 'Batch',
-		defaults: editorSettings(),
+		// The image on screen may be stretched; a folder starts in proportion, like any new source.
+		defaults: { ...settings, output: { ...settings.output, lockAspect: true, stretch: 1 } },
 		items,
 		selected: items[0]!.id
 	};
@@ -360,6 +353,11 @@ function sourceCorner(item: BatchItem): Point | undefined {
 	return { x: item.position.x + (item.crop?.x ?? 0), y: item.position.y + (item.crop?.y ?? 0) };
 }
 
+/** Output pixels per source pixel on each axis at the default settings, which place every group. */
+export function groupScale({ defaults: { output } }: Batch): Point {
+	return { x: output.scaleFactor * (output.stretch ?? 1), y: output.scaleFactor };
+}
+
 /**
  * The canvas pixel of an image's top-left corner, once its group is anchored. Groups follow the
  * default scale, measured from the anchor, so the anchoring image stays where it was placed.
@@ -368,17 +366,18 @@ export function canvasOrigin(item: BatchItem, current: Batch): Point | undefined
 	const corner = sourceCorner(item);
 	const anchor = item.position && current.anchors?.[item.position.group];
 	if (!corner || !anchor) return undefined;
-	const scale = current.defaults.output.scaleFactor;
+	const scale = groupScale(current);
 	const toCanvas = (axis: 'x' | 'y') =>
 		anchor.canvas[axis] +
-		Math.round(corner[axis] * scale) -
-		Math.round(anchor.source[axis] * scale);
+		Math.round(corner[axis] * scale[axis]) -
+		Math.round(anchor.source[axis] * scale[axis]);
 	return { x: toCanvas('x'), y: toCanvas('y') };
 }
 
-/** Whether `item` has its own scale, so it no longer lines up with its group. */
+/** Whether `item` has its own scale or stretch, so it no longer lines up with its group. */
 export function hasOwnScale(item: BatchItem) {
-	return item.overrides?.output?.scaleFactor !== undefined;
+	const own = item.overrides?.output;
+	return own?.scaleFactor !== undefined || own?.stretch !== undefined;
 }
 
 /** Anchor the selected image's group where a `.wplace` export of that image sits on the map. */
@@ -553,15 +552,16 @@ export async function exportBatch(signal: AbortSignal) {
 					const size = { width: image.width, height: image.height };
 					// On the group's grid an image spans from its rounded left edge to its rounded right
 					// edge at the default scale; any other size overlaps its neighbours or leaves gaps.
-					const scale = current.defaults.output.scaleFactor;
+					const scale = groupScale(current);
 					const source = item.crop ?? sourceMeta.get();
 					const corner = sourceCorner(item)!;
-					const span = (start: number, length: number) =>
-						Math.round((start + length) * scale) - Math.round(start * scale);
+					const span = (axis: 'x' | 'y', length: number) =>
+						Math.round((corner[axis] + length) * scale[axis]) -
+						Math.round(corner[axis] * scale[axis]);
 					const onGrid =
 						source &&
-						size.width === span(corner.x, source.width) &&
-						size.height === span(corner.y, source.height);
+						size.width === span('x', source.width) &&
+						size.height === span('y', source.height);
 					if (!onGrid || !fitsCanvas(origin, size)) unplaced.push(item.path);
 					else {
 						const template = wplaceFile(base, await dataUrl(blob), size, origin);

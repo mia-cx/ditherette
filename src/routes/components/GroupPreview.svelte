@@ -10,6 +10,7 @@
 		batchFiles,
 		batchOutputs,
 		groupRender,
+		groupScale,
 		leaveGroup,
 		selectBatchItem,
 		staleOutputs,
@@ -77,8 +78,11 @@
 		items.map((item) => {
 			const position = item.position!;
 			const output = $batchOutputs.get(item.id);
-			const scale = $batch?.defaults.output.scaleFactor ?? 1;
-			const outputSize = output && { width: output.width / scale, height: output.height / scale };
+			const scale = $batch ? groupScale($batch) : { x: 1, y: 1 };
+			const outputSize = output && {
+				width: output.width / scale.x,
+				height: output.height / scale.y
+			};
 			const size = item.crop ?? naturalSizes[item.id] ?? outputSize;
 			return {
 				item,

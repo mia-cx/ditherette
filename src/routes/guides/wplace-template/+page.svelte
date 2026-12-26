@@ -58,8 +58,9 @@
 			handles, then Apply. Content crops to the non-transparent part of the image.
 		</li>
 		<li>
-			Set the size in Dimensions: type a width, a height or a scale. Nearest keeps hard edges in
-			flat artwork. For photos, Area or a Lanczos filter averages the detail it removes.
+			Set the size in Dimensions: type a width, a height or a scale. To stretch the image, unlock
+			the aspect ratio with the link button first. Nearest keeps hard edges in flat artwork. For
+			photos, Area or a Lanczos filter averages the detail it removes.
 		</li>
 		<li>
 			Choose colours in Palette. The built-in Wplace palette tags each colour Free or Premium. Hide

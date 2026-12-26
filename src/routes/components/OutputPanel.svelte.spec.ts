@@ -11,6 +11,8 @@ beforeEach(() => {
 		width: 1000,
 		height: 500,
 		scaleFactor: 1,
+		lockAspect: true,
+		stretch: 1,
 		crop: undefined
 	});
 });
@@ -109,4 +111,38 @@ it('caps huge scales at the pixel budget and fits wide crops within the side lim
 	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(16384);
 	await expect.element(page.getByLabelText('Height', { exact: true })).toHaveValue(1638);
 	await expect.element(page.getByLabelText('Scale', { exact: true })).toHaveValue(16.384);
+});
+
+it('stretches each side alone while unlocked, and returns to the source proportions when locked', async () => {
+	await render(OutputPanel, { hasImage: true });
+	const width = page.getByLabelText('Width', { exact: true });
+	const height = page.getByLabelText('Height', { exact: true });
+	const lock = page.getByRole('button', { name: 'Lock aspect ratio' });
+	await expect.element(lock).toHaveAttribute('aria-pressed', 'true');
+	await lock.click();
+	await enter('Width', '300');
+	await expect.element(width).toHaveValue(300);
+	await expect.element(height).toHaveValue(500);
+	await enter('Height', '400');
+	await expect.element(width).toHaveValue(300);
+	await expect.element(height).toHaveValue(400);
+	// Scaling keeps the stretch.
+	await enter('Scale', '0.4');
+	await expect.element(width).toHaveValue(150);
+	await expect.element(height).toHaveValue(200);
+	await lock.click();
+	await expect.element(width).toHaveValue(400);
+	await expect.element(height).toHaveValue(200);
+	expect(outputSettings.get()).toMatchObject({ width: 400, height: 200, lockAspect: true });
+});
+
+it('limits an unlocked side without moving the other', async () => {
+	await render(OutputPanel, { hasImage: true });
+	await page.getByRole('button', { name: 'Lock aspect ratio' }).click();
+	await enter('Width', '99999');
+	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(16384);
+	await expect.element(page.getByLabelText('Height', { exact: true })).toHaveValue(500);
+	await enter('Height', '99999');
+	await expect.element(page.getByLabelText('Width', { exact: true })).toHaveValue(16384);
+	await expect.element(page.getByLabelText('Height', { exact: true })).toHaveValue(4096);
 });
