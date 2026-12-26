@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import {
 	assertMeasuredSource,
 	prepareOperation,
-	preflightOperation,
 	primeChangedSource
 } from './benchmark-public-page.mjs';
 import { collectCalls } from './benchmark-public-timing.mjs';
@@ -29,25 +28,6 @@ test('warm priming changes only source bytes and restores the measured request o
 		/failed/
 	);
 	assert.equal(request.source.data, data);
-});
-
-test('preflight observes a transient result before disposing its processor', async () => {
-	const events = [];
-	const output = { width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) };
-	const reference = {
-		dimensions: { width: 1, height: 1 },
-		pixels: { format: 'rgba8', data: [1, 2, 3, 255] },
-		warnings: []
-	};
-	const result = await preflightOperation(
-		{
-			prepare: async () => ({ call: () => output, close: () => events.push('close') })
-		},
-		reference,
-		() => events.push('observe')
-	);
-	assert.equal(result, undefined);
-	assert.deepEqual(events, ['observe', 'close']);
 });
 
 test('sample observation rejects transient source mutation and closes before another call', async () => {

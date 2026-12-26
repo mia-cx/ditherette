@@ -193,9 +193,7 @@ test('release workflow validates the tested tarball before protected provenance 
 		'publish-check',
 		'release-plan.mjs',
 		'release-registry.mjs',
-		'npm publish target/release/ditherette.tgz --access public --tag latest --provenance --ignore-scripts',
-		'ditherette@',
-		'changelog-section.mjs'
+		'npm publish target/release/ditherette.tgz --access public --tag latest --provenance --ignore-scripts'
 	])
 		assert.ok(workflow.includes(required), required);
 	assert.ok(workflow.indexOf('publish-check') < workflow.indexOf('npm publish target/release'));

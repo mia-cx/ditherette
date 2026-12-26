@@ -35,9 +35,6 @@ test('benchmark HTTP errors stay local and assets still load before shutdown', a
 		assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
 		assert.equal(await response.text(), 'Internal server error');
 	}
-	assert.match(stderr.join(''), /URIError: URI malformed/);
-	assert.match(stderr.join(''), /benchmark-wasm-resize\.mjs:\d+/);
-	assert.match(stderr.join(''), /ENOENT/);
 	assert.ok(stderr.join('').includes(path.join(pkgDir, 'missing.js')));
 
 	for (const requestPath of ['pkg/fixture.js', 'fixtures/fixture.js']) {

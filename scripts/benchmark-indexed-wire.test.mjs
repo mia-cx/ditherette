@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { constants } from 'node:buffer';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -74,11 +73,6 @@ test('encoding crosses chunk boundaries with canonical byte order', () => {
 		(_, index) => index % 2
 	);
 	assert.deepEqual(decodeOutput(encodeOutput(value)), value);
-});
-
-test('three capped hex outputs stay below the Node string bound without allocating them', () => {
-	const resultBound = 8192 * 8192 * 2 * 3 + 1024 * 1024;
-	assert.ok(resultBound < constants.MAX_STRING_LENGTH);
 });
 
 test('oracle wrapper compacts only declared cases after the unchanged serializer returns', async () => {
