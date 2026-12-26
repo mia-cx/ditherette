@@ -1,5 +1,11 @@
 # ditherette-web
 
+## 1.2.0
+
+### Minor Changes
+
+- 7f504b4: Stretch an image by setting its width and height separately. The link button in Dimensions unlocks the aspect ratio, and locking it again returns to the original proportions.
+
 ## 1.1.1
 
 ### Patch Changes
