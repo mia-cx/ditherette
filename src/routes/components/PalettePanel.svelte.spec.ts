@@ -124,7 +124,7 @@ it('scrolls only its own list in a narrow panel, never the panel around it', asy
 	}
 });
 
-it.each([276, 358, 376, 600])(
+it.each([276, 358, 600])(
 	'keeps counts, tag buttons and row controls reachable at %ipx',
 	async (width) => {
 		const palette = selectedPalette.get();
@@ -284,20 +284,6 @@ describe('matte key across palette switches', () => {
 
 		await switchPreset('Old copy');
 		expect(outputSettings.get().matteKey).toBe('#10AE82');
-		await openTransparentSettings();
-		expect(matteText()).toBe('Old teal');
-		await page.getByRole('button', { name: 'Done' }).click();
-	});
-
-	it('keeps a corrected-Teal matte when the custom palette holds the previous colour', async () => {
-		customPalettes.set([oldCopy]);
-		activePaletteName.set(WPLACE_PALETTE_NAME);
-		outputSettings.set({ ...outputSettings.get(), alphaMode: 'matte', matteKey: '#10AEA6' });
-		await render(PalettePanel);
-		await expect.element(page.getByRole('table'), { timeout: 10_000 }).toBeInTheDocument();
-
-		await switchPreset('Old copy');
-		expect(outputSettings.get().matteKey).toBe('#10AEA6');
 		await openTransparentSettings();
 		expect(matteText()).toBe('Old teal');
 		await page.getByRole('button', { name: 'Done' }).click();

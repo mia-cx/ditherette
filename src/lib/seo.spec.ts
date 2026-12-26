@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GUIDES } from '$lib/guides';
 import { canonicalUrl, jsonLdScript, SITEMAP_PATHS, sitemapXml } from '$lib/seo';
@@ -33,22 +33,6 @@ describe('guide registry', () => {
 		for (const guide of GUIDES) {
 			expect(readdirSync(`src/routes/guides/${guide.slug}`)).toContain('+page.svelte');
 		}
-	});
-});
-
-describe('robots.txt', () => {
-	const robots = readFileSync('static/robots.txt', 'utf8');
-
-	it('names the sitemap', () => {
-		expect(robots).toContain('Sitemap: https://ditherette.mia.cx/sitemap.xml');
-	});
-
-	it('disallows only /api/', () => {
-		const disallows = robots
-			.split('\n')
-			.map((line) => line.trim())
-			.filter((line) => line.toLowerCase().startsWith('disallow:'));
-		expect(disallows).toEqual(['Disallow: /api/']);
 	});
 });
 

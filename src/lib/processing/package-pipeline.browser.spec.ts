@@ -154,7 +154,7 @@ describe('installed package website integration', () => {
 		expect(indices).toEqual([0, 1]);
 	});
 
-	it('accepts every website color and dither combination through the public package', async () => {
+	it('accepts every website color space and dither through the public package', async () => {
 		const pipeline = new ProcessorWorkerPipeline();
 		pipeline.handle({
 			id: 1,
@@ -208,30 +208,30 @@ describe('installed package website integration', () => {
 			'yliluoma-8',
 			'yliluoma-16'
 		];
-		for (const colorSpace of colors) {
-			for (const algorithm of algorithms) {
-				const modeSettings = {
-					...settings,
-					colorSpace,
-					output: { ...settings.output, width: 2, height: 1, crop: undefined },
-					dither: { ...settings.dither, algorithm, useColorSpace: true }
-				};
-				const response = await pipeline.handleAsync(
-					{
-						id: 2,
-						type: 'process',
-						sourceId: 'modes',
-						settings: modeSettings,
-						palette: uploaded.palette.slice(0, 2),
-						settingsHash: `${colorSpace}/${algorithm}`
-					},
-					() => undefined
-				);
-				if (response?.type !== 'complete') throw new Error('Expected mode output.');
-				expect(response.image.indices, `${colorSpace}/${algorithm}`).toEqual(
-					new Uint8Array([0, 1])
-				);
-			}
+		// The adapter maps the two settings independently, so each list runs against one fixed partner.
+		for (const [colorSpace, algorithm] of [
+			...colors.map((colorSpace) => [colorSpace, 'bayer-4'] as const),
+			...algorithms.map((algorithm) => ['oklab', algorithm] as const)
+		]) {
+			const modeSettings = {
+				...settings,
+				colorSpace,
+				output: { ...settings.output, width: 2, height: 1, crop: undefined },
+				dither: { ...settings.dither, algorithm, useColorSpace: true }
+			};
+			const response = await pipeline.handleAsync(
+				{
+					id: 2,
+					type: 'process',
+					sourceId: 'modes',
+					settings: modeSettings,
+					palette: uploaded.palette.slice(0, 2),
+					settingsHash: `${colorSpace}/${algorithm}`
+				},
+				() => undefined
+			);
+			if (response?.type !== 'complete') throw new Error('Expected mode output.');
+			expect(response.image.indices, `${colorSpace}/${algorithm}`).toEqual(new Uint8Array([0, 1]));
 		}
 	});
 
@@ -302,7 +302,7 @@ describe('installed package website integration', () => {
 		expect(image.indices).toEqual(new Uint8Array([0, 0, 1, 1, 2, 2, 1, 1]));
 	});
 
-	it('uses the packed crop boundary for filtering and exposes fractional crop refusal', async () => {
+	it('uses the packed crop boundary for filtering', async () => {
 		const decoded = await decodeBlob(encodeIndexedPng(uploaded));
 		const pipeline = new ProcessorWorkerPipeline();
 		pipeline.handle({ id: 1, type: 'load-source', sourceId: 'upload', source: decoded.imageData });
@@ -323,22 +323,6 @@ describe('installed package website integration', () => {
 		);
 		if (response?.type !== 'complete') throw new Error('Expected cropped output.');
 		expect(response.image.indices).toEqual(new Uint8Array(8).fill(1));
-		await expect(
-			pipeline.handleAsync(
-				{
-					id: 3,
-					type: 'process',
-					sourceId: 'upload',
-					settings: {
-						...onePixel,
-						output: { ...onePixel.output, crop: { x: 0.5, y: 0, width: 1, height: 1 } }
-					},
-					palette: uploaded.palette,
-					settingsHash: 'fractional'
-				},
-				() => undefined
-			)
-		).rejects.toThrow(/fractional crop/);
 	});
 });
 

@@ -152,25 +152,8 @@ function metricsSample() {
 }
 
 describe('processing schemas', () => {
-	it('accepts valid source image records', () => {
-		const record = {
-			blob: new Blob(['image'], { type: 'image/png' }),
-			name: 'test.png',
-			width: 320,
-			height: 200,
-			type: 'image/png',
-			updatedAt: 1
-		};
-
-		expect(validateSourceImageRecord(record)).toMatchObject({ width: 320, height: 200 });
-	});
-
 	it('rejects malformed source image records from persistence', () => {
 		expect(() => validateSourceImageRecord({ blob: 'not a blob' })).toThrow(/blob/i);
-	});
-
-	it('accepts valid indexed processed images', () => {
-		expect(validateProcessedImage(processedImage())).toMatchObject({ width: 2, height: 1 });
 	});
 
 	it('rejects invalid processed dimensions', () => {

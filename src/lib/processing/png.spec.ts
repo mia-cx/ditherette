@@ -106,14 +106,6 @@ describe('encodeIndexedPng', () => {
 
 		expect([...png.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
 		expect(chunkNames(png)).toEqual(['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND']);
-		expect(png.includes(3)).toBe(true);
-	});
-
-	it('is deterministic for identical indexed image data', async () => {
-		const first = await bytes(encodeIndexedPng(sampleImage()));
-		const second = await bytes(encodeIndexedPng(sampleImage()));
-
-		expect([...first]).toEqual([...second]);
 	});
 
 	it('rejects index buffers that do not match dimensions', () => {

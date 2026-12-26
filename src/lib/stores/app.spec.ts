@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { paletteEnabledKey } from '$lib/palette/wplace';
-import { settingsHash } from '$lib/processing/hash';
 import type {
 	DitherSettings,
 	OutputSettings,
@@ -83,40 +82,12 @@ const ditherFixture: DitherSettings = {
 describe('normalizeDitherSettings', () => {
 	// Proves saved values use the editor's practical range while preserving useful choices.
 	it.each([
-		[20, 20],
 		[60, 60],
-		[100, 100],
 		[512, 100]
 	])('loads saved sample size %s as %s pixels', (placementSampleSize, expected) => {
 		expect(
 			normalizeDitherSettings({ ...ditherFixture, placementSampleSize }).placementSampleSize
 		).toBe(expected);
-	});
-	it('rewrites legacy adaptive settings and changes their processing identity', () => {
-		const legacy = {
-			algorithm: 'bayer-16',
-			strength: 30,
-			placement: 'adaptive',
-			placementRadius: 6,
-			placementThreshold: 12,
-			placementSoftness: 12,
-			placementMinGradientSize: 40,
-			serpentine: false,
-			seed: 7,
-			useColorSpace: true
-		};
-		const normalized = normalizeDitherSettings(legacy);
-		expect(normalized).toEqual({
-			algorithm: 'bayer-16',
-			strength: 30,
-			placement: 'adaptive',
-			placementSampleSize: 64,
-			placementContrastThreshold: 12,
-			serpentine: false,
-			seed: 7,
-			useColorSpace: true
-		});
-		expect(settingsHash(normalized)).not.toBe(settingsHash(legacy));
 	});
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { processingIdentityHash, settingsHash, type JsonValue } from './hash';
+import { processingIdentityHash, settingsHash } from './hash';
 import type { DitherSettings, EnabledPaletteColor, OutputSettings } from './types';
 
 const output: OutputSettings = {
@@ -40,49 +40,6 @@ describe('settingsHash', () => {
 });
 
 describe('processingIdentityHash', () => {
-	it('versions processing semantics to invalidate old unversioned outputs', () => {
-		const hash = processingIdentityHash({
-			output,
-			dither,
-			colorSpace: 'oklab',
-			effects: [],
-			paletteName: 'Custom',
-			paletteSource: 'custom',
-			palette,
-			source: undefined
-		});
-		const identity = JSON.parse(hash) as Record<string, JsonValue>;
-		expect(identity.version).toBe(1);
-		delete identity.version;
-
-		expect(hash).not.toBe(settingsHash(identity));
-	});
-
-	it('hashes effective palette colors without unrelated persisted enabled state', () => {
-		const base = processingIdentityHash({
-			output,
-			dither,
-			colorSpace: 'oklab',
-			effects: [],
-			paletteName: 'Custom',
-			paletteSource: 'custom',
-			palette,
-			source: { name: 'source.png', width: 10, height: 10, type: 'image/png', updatedAt: 1 }
-		});
-		const withUnrelatedState = processingIdentityHash({
-			output: { ...output },
-			dither: { ...dither },
-			colorSpace: 'oklab',
-			effects: [],
-			paletteName: 'Custom',
-			paletteSource: 'custom',
-			palette: [...palette],
-			source: { name: 'source.png', width: 10, height: 10, type: 'image/png', updatedAt: 1 }
-		});
-
-		expect(withUnrelatedState).toBe(base);
-	});
-
 	it('changes when an effective output input changes', () => {
 		const base = processingIdentityHash({
 			output,

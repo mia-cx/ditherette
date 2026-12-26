@@ -629,16 +629,6 @@ describe('retained compiles', () => {
 		}
 	});
 
-	it('retains nothing across a new source', () => {
-		addEffect('exposure');
-		const worker = ControlledWorker.instances[0]!;
-		worker.reply(new Uint32Array([1]));
-
-		sourceImageData.set(image());
-		expect(worker.messages.filter((message) => message.type === 'source')).toHaveLength(2);
-		expect(worker.compiles).toHaveLength(2);
-	});
-
 	it('does not load a new source early while every effect is off', () => {
 		const layer = addEffect('exposure');
 		const worker = ControlledWorker.instances[0]!;

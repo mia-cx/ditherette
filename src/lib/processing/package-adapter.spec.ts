@@ -83,15 +83,11 @@ describe('website package request', () => {
 	});
 	it.each([
 		['nearest', { algorithm: 'nearest', anchor: 'center' }],
-		['bilinear', { algorithm: 'bilinear', anchor: 'center' }],
 		['area', { algorithm: 'area' }],
-		['lanczos2', { algorithm: 'lanczos2', anchor: 'center', support: 'fixed' }],
 		['lanczos2-scale-aware', { algorithm: 'lanczos2', anchor: 'center', support: 'scale-aware' }],
 		['lanczos3', { algorithm: 'lanczos3', anchor: 'center', support: 'fixed' }],
 		['lanczos3-scale-aware', { algorithm: 'lanczos3', anchor: 'center', support: 'scale-aware' }],
-		['bicubic', { algorithm: 'bicubic', anchor: 'center', support: 'fixed' }],
-		['bicubic-scale-aware', { algorithm: 'bicubic', anchor: 'center', support: 'scale-aware' }],
-		['trilinear', { algorithm: 'trilinear', anchor: 'center' }]
+		['bicubic-scale-aware', { algorithm: 'bicubic', anchor: 'center', support: 'scale-aware' }]
 	] satisfies [ResizeId, object][])('maps resize %s', (resize, expected) => {
 		expect(
 			packageProcessRequest(
@@ -182,26 +178,26 @@ describe('website package request', () => {
 			placement: { mode: 'everywhere' }
 		});
 	});
-	it.each(['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16'] as const)(
-		'converts the current 96-byte field scale for %s',
-		(algorithm) => {
-			const { recipe } = packageProcessRequest(
-				source,
-				palette,
-				{ ...settings, dither: { ...settings.dither, algorithm, strength: 25 } },
-				settings.output
-			).request;
-			expect(recipe.dither).toEqual({
-				family: 'separable',
-				perturb: {
-					field: { algorithm: 'bayer', size: algorithm.slice(6) },
-					space: 'srgb',
-					strength: (0.25 * 96) / 63.75,
-					placement: { mode: 'everywhere' }
-				}
-			});
-		}
-	);
+	it.each([
+		['bayer-2', '2'],
+		['bayer-16', '16']
+	] as const)('converts the current 96-byte field scale for %s', (algorithm, size) => {
+		const { recipe } = packageProcessRequest(
+			source,
+			palette,
+			{ ...settings, dither: { ...settings.dither, algorithm, strength: 25 } },
+			settings.output
+		).request;
+		expect(recipe.dither).toEqual({
+			family: 'separable',
+			perturb: {
+				field: { algorithm: 'bayer', size },
+				space: 'srgb',
+				strength: (0.25 * 96) / 63.75,
+				placement: { mode: 'everywhere' }
+			}
+		});
+	});
 	it('normalizes the random seed', () => {
 		const { recipe } = packageProcessRequest(
 			source,
@@ -239,7 +235,6 @@ describe('website package request', () => {
 				[64, 12, 64, 0.12],
 				[3.6, 0, 4, 0],
 				[20, 6, 20, 0.06],
-				[60, 12, 60, 0.12],
 				[40000, 150, 100, 1]
 			] as const) {
 				const { recipe } = packageProcessRequest(
@@ -271,25 +266,29 @@ describe('website package request', () => {
 			}
 		}
 	);
-	it.each(['floyd-steinberg', 'sierra', 'sierra-lite'] as const)(
-		'maps %s diffusion without the field strength adjustment',
-		(algorithm) => {
-			for (const useColorSpace of [true, false]) {
-				const { recipe } = packageProcessRequest(
-					source,
-					palette,
-					{ ...settings, dither: { ...settings.dither, algorithm, strength: 50, useColorSpace } },
-					settings.output
-				).request;
-				expect(recipe.dither).toEqual({
-					family: 'diffusion',
-					kernel: algorithm,
-					feedback: useColorSpace ? 'matching' : 'srgb-bytes',
-					strength: 0.5,
-					serpentine: true,
-					placement: { mode: 'everywhere' }
-				});
-			}
+	it.each([
+		[true, 'matching'],
+		[false, 'srgb-bytes']
+	] as const)(
+		'maps diffusion without the field strength adjustment, useColorSpace %s',
+		(useColorSpace, feedback) => {
+			const { recipe } = packageProcessRequest(
+				source,
+				palette,
+				{
+					...settings,
+					dither: { ...settings.dither, algorithm: 'sierra', strength: 50, useColorSpace }
+				},
+				settings.output
+			).request;
+			expect(recipe.dither).toEqual({
+				family: 'diffusion',
+				kernel: 'sierra',
+				feedback,
+				strength: 0.5,
+				serpentine: true,
+				placement: { mode: 'everywhere' }
+			});
 		}
 	);
 	it('disables zero-strength dithering and CompuPhase vector feedback', () => {

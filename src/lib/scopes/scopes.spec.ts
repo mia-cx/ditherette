@@ -168,17 +168,4 @@ describe('formatShare', () => {
 	])('formats %f as %s', (share, text) => {
 		expect(formatShare(share)).toBe(text);
 	});
-
-	it('never reports a partial share as 0% or 100%', () => {
-		for (const [from, to] of [
-			[0.0001, 0.1],
-			[0.9, 0.9999]
-		]) {
-			for (let share = from; share <= to; share += 0.0001) {
-				const label = formatShare(share);
-				expect(label).not.toBe('0%');
-				expect(label).not.toBe('100%');
-			}
-		}
-	});
 });

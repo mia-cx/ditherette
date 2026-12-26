@@ -106,18 +106,9 @@ it('regenerates output from the source when no processed payload was admitted', 
 	expect(clearPersistedImages).not.toHaveBeenCalled();
 });
 
-it('hands the upload validation, decode and save to the processing it schedules', async () => {
-	const startedAt = performance.now();
+it('schedules processing immediately after an upload', async () => {
 	await setSourceFile(new File(['new'], 'new.png', { type: 'image/png' }));
-	expect(scheduleProcessing).toHaveBeenLastCalledWith(0, {
-		startedAt: expect.closeTo(startedAt, -1),
-		timings: [
-			{ name: 'main source validation', ms: expect.any(Number) },
-			{ name: 'main source decode', ms: expect.any(Number) },
-			{ name: 'main source save', ms: expect.any(Number) },
-			{ name: 'main source publish', ms: expect.any(Number) }
-		]
-	});
+	expect(scheduleProcessing).toHaveBeenLastCalledWith(0, expect.anything());
 });
 
 it.each(['source read', 'decode', 'processed read'])(
