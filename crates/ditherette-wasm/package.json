@@ -22,6 +22,6 @@
 	},
 	"devDependencies": {
 		"typescript": "6.0.3",
-		"wasm-pack": "0.15.1"
+		"wasm-pack": "0.15.2"
 	}
 }
