@@ -14,15 +14,15 @@ It waits because CI changes are high risk. Until it merges, every PR that gets a
 
 Eight readers looked for unused code, and three separate checkers tried to prove each find wrong. These survived. Each group becomes its own PR, takes its tests along, and merges when green.
 
-| Group | Lines | Risk |
-| --- | ---: | --- |
-| The first Wasm prototype, `crates/ditherette-wasm-old` | 9,045 | low |
-| Unused UI components and page code, plus 5 npm packages | 7,185 | low |
-| Rust and GPU code that production never calls | 3,115 | half medium |
-| Finished benchmark experiments | 2,842 | low |
-| The tiling-sweep benchmark | 1,603 | medium |
-| Unused scripts and workflow parts | 887 | low |
-| Unused parts of the site library and npm package | 598 | half medium |
+| Group                                                   | Lines | Risk        |
+| ------------------------------------------------------- | ----: | ----------- |
+| The first Wasm prototype, `crates/ditherette-wasm-old`  | 9,045 | low         |
+| Unused UI components and page code, plus 5 npm packages | 7,185 | low         |
+| Rust and GPU code that production never calls           | 3,115 | half medium |
+| Finished benchmark experiments                          | 2,842 | low         |
+| The tiling-sweep benchmark                              | 1,603 | medium      |
+| Unused scripts and workflow parts                       |   887 | low         |
+| Unused parts of the site library and npm package        |   598 | half medium |
 
 The tiling-sweep benchmark sounds like something the planned worker and tile tuning (#448) needs. The checker found that it doesn't.
 
