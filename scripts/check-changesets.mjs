@@ -65,7 +65,7 @@ export function checkChangesets({ files, changesets, labels = [] }) {
 	if (files.some(isUserFacing) && !labels.includes('no changeset')) {
 		throw new Error(
 			'This change affects user-facing code without a changeset. ' +
-				'Run `pnpm changeset` and commit the note, or add the label `no changeset`.'
+				'Run `pnpm changeset` and commit the note, or add the label `no changeset` and rerun this check.'
 		);
 	}
 }
@@ -89,13 +89,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		if (changedChangesets([file]).length)
 			changesets[file] = readFileSync(resolve(process.argv[1], '../../', file), 'utf8');
 	}
-	let labels = [];
-	if (process.env.GITHUB_EVENT_PATH) {
-		labels =
-			JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request?.labels?.map(
-				(label) => label.name
-			) ?? [];
-	}
+	// CI reads these when the check runs, so a rerun sees a label added after the push.
+	const labels = JSON.parse(process.env.PR_LABELS ?? '[]');
 	try {
 		checkChangesets({ files, changesets, labels });
 	} catch (error) {

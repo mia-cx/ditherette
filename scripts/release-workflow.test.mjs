@@ -374,13 +374,16 @@ test('CI result fails when change detection fails or is cancelled and selected t
 				LINT: 'success',
 				CHANGESET: 'success',
 				WEB: 'skipped',
-				ENGINE: 'skipped',
+				NATIVE: 'skipped',
+				PACKAGE: 'skipped',
 				TOOLING: 'skipped'
 			}
 		});
 		assert.equal(run.status, 1, run.stdout + run.stderr);
 	}
-	assert.ok(source.includes('needs: [changes, lint, changeset, web, engine, release-tooling]'));
+	assert.ok(
+		source.includes('needs: [changes, lint, changeset, web, native, package, release-tooling]')
+	);
 });
 
 test('helper-only edits select their CI tests while documentation skips them', async (t) => {
