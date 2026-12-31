@@ -1,4 +1,4 @@
-# sv
+# Ditherette
 
 <a href="https://0rwx.com">
   <picture>
@@ -7,23 +7,15 @@
   </picture>
 </a>
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+An image studio for dithering, in your browser. Try it at [ditherette.mia.cx](https://ditherette.mia.cx).
 
-## Creating a project
+![The Ditherette editor, with the original beside its dithered output and panels for the algorithm and palette](https://raw.githubusercontent.com/mia-cx/mia-cx/main/vaults/work/ditherette-editor.webp)
 
-If you're seeing this, you've probably already done this step. Congrats!
+I built it to make templates for [Wplace](https://wplace.live), a shared pixel canvas with a fixed set of colours. Pick the ones you own and it dithers with exactly those. Outside Wplace, it works with any palette you give it.
 
-```sh
-# create a new project
-npx sv create my-app
-```
+It converts whole folders too, and exports them as one ZIP of PNGs.
 
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-pnpm dlx sv@0.15.2 create --template minimal --types ts --add prettier playwright tailwindcss="plugins:typography,forms" vitest="usages:unit,component" eslint sveltekit-adapter="adapter:cloudflare+cfTarget:workers" --install pnpm ./
-```
+The image processing is written in Rust and compiled to WebAssembly, with a WebGPU version beside it. To use it in your own project, install [`ditherette`](https://www.npmjs.com/package/ditherette) from npm. Its [README](packages/ditherette/README.md) covers the API.
 
 ## Developing
 
@@ -50,7 +42,7 @@ pnpm exec vitest run --project client src/lib/processing/package-pipeline.browse
 
 ## Building
 
-To create a production version of your app:
+To build the website for production:
 
 ```sh
 pnpm build
@@ -59,9 +51,7 @@ pnpm build
 The website build first builds the public workspace package. Standalone historical
 benchmark tools retain their own staged scalar artifacts.
 
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Preview the production build with `pnpm preview`.
 
 ## Threaded Wasm build prerequisites
 
