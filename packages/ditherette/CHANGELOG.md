@@ -1,5 +1,11 @@
 # ditherette
 
+## 1.0.4
+
+### Patch Changes
+
+- dfac14f: The npm page explains what the package does and installs the current version.
+
 ## 1.0.3
 
 ### Patch Changes
