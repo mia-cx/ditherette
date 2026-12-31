@@ -197,11 +197,15 @@ jobs:
           rustup toolchain install nightly-2024-08-02 --profile minimal --component rust-src --target wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: crates/ditherette-wasm
+          workspaces: |
+            crates/ditherette-wasm
+            crates/ditherette-ae
       - name: Native scalar and threaded tests
         run: |
           cargo test --locked --release --manifest-path crates/ditherette-wasm/Cargo.toml
           cargo test --locked --release --manifest-path crates/ditherette-wasm/Cargo.toml --features threads
+      - name: After Effects render core tests
+        run: cargo test --locked --release --manifest-path crates/ditherette-ae/Cargo.toml
       - name: Package interface, staging, glue, and private tests
         run: |
           pnpm --filter ditherette test:interface
