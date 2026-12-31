@@ -1,11 +1,13 @@
 # ditherette
 
-An MIT-licensed browser ESM image processor with CPU, threaded CPU and WebGPU execution.
-The `0.x` version signals beta status. Ordinary releases use versions such as `0.1.0`. Explicit release candidates use `-rc.N` and the npm `rc` tag, leaving `latest` unchanged.
+Resize images, adjust their colours, and dither them to a fixed palette in the browser. The engine is Rust compiled to WebAssembly, with a WebGPU version beside it. It powers the editor at [ditherette.mia.cx](https://ditherette.mia.cx).
 
-The first candidate is `0.1.0-rc.0`. Install it with `npm install ditherette@rc`. Scalar processing is the default. Optional threads remain experimental, including the retained WebKit threaded-cleanup limitation. RC acceptance does not clear the recorded stable-release holds.
-For browser applications and bundlers, depend on `ditherette` at `^0.1.0` after the ordinary release. Node and CommonJS are not supported consumer targets.
-Ordinary publication remains held while the recorded release gates await acceptance.
+```sh
+npm install ditherette
+```
+
+The package is ESM for browsers and bundlers. Node and CommonJS are not supported.
+Processing uses one CPU thread by default. [CPU threads](#initialization-and-ownership) are experimental.
 
 ```ts
 import { createDitherette, DitheretteError } from 'ditherette';
@@ -252,8 +254,7 @@ The ordinary package build includes scalar, threaded and GPU artifacts:
 pnpm package:build
 ```
 
-GPU execution remains opt-in at the factory. Including its assets does not clear
-the package's size review or release-qualification gates.
+GPU execution is opt-in at the factory.
 The GPU glue loads through a lazy `import('./wasm/gpu/ditherette_wasm.factory.js')`.
 Bundlers emit it as a lazy chunk, or inline it in single-file builds. Hosts that cannot
 serve the GPU Wasm pass it as `gpuWasm`. Unbundled hosts serve `dist/wasm/gpu/`
@@ -626,9 +627,9 @@ An uncaught Wasm trap retires that processor without affecting other instances.
 Wasm pages can remain at their high-water mark until the discarded module is collected.
 Recursive processing or disposal fails with `reentrant-call`, including calls from request property getters.
 
-Threaded release remains blocked on the retained WebKit 26.4 engine. Its parked Wasm workers survive termination in lifecycle tests.
+CPU threads are experimental because of WebKit 26.4: its parked Wasm workers survive termination in lifecycle tests.
 The [upstream WebKit fix](https://github.com/WebKit/WebKit/commit/03e836de2f7bd5627a95f60357633d59fb6bb18d) addresses this engine failure.
-The failing disposal and host-termination checks remain active. Scalar processing does not require a pool.
+Scalar processing does not require a pool.
 
 ## Public contract
 
@@ -636,7 +637,7 @@ All seven synchronous processing methods, private caches, progress delivery, and
 Progress completion follows durable output construction. A thrown callback fails the call without publishing new cache entries.
 Progress uses typed stages and measurable counts, with within-stage callbacks throttled to 50 ms.
 The package exports no raw bindings, backend selection, cache controls, or processor counters.
-The `0.x` public target is browser ESM and browser bundlers. Node-based tests are development fixtures, not public Node support.
+The public target is browser ESM and browser bundlers. Node-based tests are development fixtures, not public Node support.
 
 ## Workspace builds
 
@@ -647,3 +648,7 @@ After building, `pnpm --filter ditherette test:interface` checks the public type
 Browser fixtures require Playwright's pinned browser binaries and their platform libraries. They do not launch the website preview.
 
 The website remains at the repository root as private workspace `ditherette-web`. Its existing Wasm URLs remain available through the root `wasm:build` commands until package adoption.
+
+## License
+
+[MIT](https://github.com/mia-cx/ditherette/blob/main/LICENSE)
